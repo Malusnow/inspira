@@ -14,12 +14,12 @@ import { buildHeatmapOption } from "./heatmapOption"
 registerEChartsModules([SVGRenderer])
 
 const TODAY = "2026-09-11"
-/** Monday of the week the 365 day window opens in (2025-09-12 is a Friday). */
-const GRID_START = "2025-09-08"
-const WINDOW_START = "2025-09-12"
-const WINDOW_DAYS = 365
+/** Monday of the week the 12-month window opens in. */
+const GRID_START = "2025-09-29"
+const WINDOW_START = "2025-10-01"
+const WINDOW_DAYS = 346
 /** Padded leading days plus the window: one cell per day of the grid. */
-const CELL_COUNT = 369
+const CELL_COUNT = 348
 /** 14px squares in 17px slots, matching the Insights prototype. */
 const CELL_SIZE = 14
 
@@ -107,16 +107,14 @@ describe("heatmap option", () => {
 
       expect(range).toEqual([GRID_START, TODAY])
       // Monday is the first row, so the range starts there even though the
-      // window itself opens on a Friday.
+      // calendar-month window itself opens on a Wednesday.
       expect(new Date(`${range[0]}T00:00:00Z`).getUTCDay()).toBe(1)
-      expect(shiftInsightsDateKey(range[0], 4)).toBe(WINDOW_START)
+      expect(shiftInsightsDateKey(range[0], 2)).toBe(WINDOW_START)
       expect(data).toHaveLength(CELL_COUNT)
-      expect(data.slice(0, 5)).toEqual([
-        ["2025-09-08", 0],
-        ["2025-09-09", 0],
-        ["2025-09-10", 0],
-        ["2025-09-11", 0],
-        ["2025-09-12", 0]
+      expect(data.slice(0, 3)).toEqual([
+        ["2025-09-29", 0],
+        ["2025-09-30", 0],
+        ["2025-10-01", 2]
       ])
       expect(data[data.length - 1]).toEqual([TODAY, 0])
     } finally {

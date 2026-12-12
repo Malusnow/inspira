@@ -1,6 +1,6 @@
-import type { CaptureErrorCode } from "@inspira/contracts"
+import { CAPTURE_ERROR_CODES, type CaptureErrorCode } from "@inspira/contracts"
 
-/** Sign-in state as seen by the extension, not a server response. */
+/** 插件识别到的登录状态。 */
 export type AuthStatus = "authenticated" | "anonymous" | "unknown"
 
 export type CaptureIntent =
@@ -18,7 +18,7 @@ export type CaptureIntent =
       pageTitle?: string
     }
 
-/** Result of one capture attempt, already mapped to a popup state. */
+/** Worker 执行一次采集后的结果。 */
 export type CaptureOutcome =
   | { status: "saved"; inspirationId: string; created: boolean }
   | { status: "unauthorized" }
@@ -40,13 +40,21 @@ export type ExtensionResponse =
   | { ok: true; type: "update-details"; saved: boolean }
   | { ok: false; message: string }
 
-/**
- * Session-storage key for a user action that should be presented by the popup.
- * Context-menu actions start in the worker, but the visible popup owns the
- * state transitions and success inputs, so the worker stores the intent and
- * asks Chrome to open the popup.
- */
+/** 右键菜单暂存采集意图使用的 session storage key。 */
 export const PENDING_CAPTURE_INTENT_KEY = "inspira_pending_capture_intent"
+
+function isAuthStatus(value: unknown): value is AuthStatus {
+  return (
+    value === "authenticated" || value === "anonymous" || value === "unknown"
+  )
+}
+
+function isCaptureErrorCode(value: unknown): value is CaptureErrorCode {
+  return (
+    typeof value === "string" &&
+    (CAPTURE_ERROR_CODES as readonly string[]).includes(value)
+  )
+}
 
 function isCaptureOutcome(value: unknown): value is CaptureOutcome {
   if (typeof value !== "object" || value === null) {
@@ -56,16 +64,25 @@ function isCaptureOutcome(value: unknown): value is CaptureOutcome {
   const candidate = value as {
     status?: unknown
     inspirationId?: unknown
+    created?: unknown
     code?: unknown
+    message?: unknown
   }
 
   switch (candidate.status) {
     case "saved":
-      return typeof candidate.inspirationId === "string"
+      return (
+        typeof candidate.inspirationId === "string" &&
+        candidate.inspirationId.trim().length > 0 &&
+        typeof candidate.created === "boolean"
+      )
     case "unauthorized":
       return true
     case "failed":
-      return typeof candidate.code === "string"
+      return (
+        isCaptureErrorCode(candidate.code) &&
+        typeof candidate.message === "string"
+      )
     default:
       return false
   }
@@ -107,11 +124,7 @@ export function isCaptureIntent(value: unknown): value is CaptureIntent {
   }
 }
 
-/**
- * Runtime validation at the message boundary. Every sender is another context
- * of this extension, but `update-details` carries the id the write is applied
- * to, so its payload is checked instead of trusted.
- */
+/** 校验发送给 Worker 的消息。 */
 export function isExtensionRequest(
   message: unknown
 ): message is ExtensionRequest {
@@ -140,6 +153,43 @@ export function isExtensionRequest(
         candidate.tags.every((tag) => typeof tag === "string") &&
         (candidate.note === undefined || typeof candidate.note === "string")
       )
+    default:
+      return false
+  }
+}
+
+/** 校验 Worker 返回的消息。 */
+export function isExtensionResponse(
+  message: unknown
+): message is ExtensionResponse {
+  if (typeof message !== "object" || message === null) {
+    return false
+  }
+
+  const candidate = message as {
+    ok?: unknown
+    type?: unknown
+    message?: unknown
+    authStatus?: unknown
+    outcome?: unknown
+    saved?: unknown
+  }
+
+  if (candidate.ok === false) {
+    return typeof candidate.message === "string"
+  }
+
+  if (candidate.ok !== true) {
+    return false
+  }
+
+  switch (candidate.type) {
+    case "auth-status":
+      return isAuthStatus(candidate.authStatus)
+    case "capture-intent":
+      return isCaptureOutcome(candidate.outcome)
+    case "update-details":
+      return typeof candidate.saved === "boolean"
     default:
       return false
   }

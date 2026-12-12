@@ -1,6 +1,7 @@
 import {
   buildInsightsSummary,
   getInsightsDateKey,
+  getInsightsMonthWindowStartDateKey,
   getInsightsWeekStartDateKey,
   normalizeInsightsTimeZone,
   type InsightSourceItem
@@ -57,6 +58,15 @@ describe("insights time zone", () => {
     expect(getInsightsWeekStartDateKey("2026-09-07")).toBe("2026-09-07")
     expect(getInsightsWeekStartDateKey("2026-09-13")).toBe("2026-09-07")
   })
+
+  it("starts a 12 month window on the first day 11 months ago", () => {
+    expect(getInsightsMonthWindowStartDateKey("2026-09-11", 12)).toBe(
+      "2025-10-01"
+    )
+    expect(getInsightsMonthWindowStartDateKey("2026-01-01", 12)).toBe(
+      "2025-02-01"
+    )
+  })
 })
 
 describe("buildInsightsSummary", () => {
@@ -66,7 +76,9 @@ describe("buildInsightsSummary", () => {
     expect(summary.totalCount).toBe(0)
     expect(summary.createdThisWeek).toBe(0)
     expect(summary.activeDayCount).toBe(0)
-    expect(summary.dailyCounts).toHaveLength(365)
+    expect(summary.dailyCounts).toHaveLength(346)
+    expect(summary.dailyCounts[0]?.date).toBe("2025-10-01")
+    expect(summary.dailyCounts.at(-1)?.date).toBe("2026-09-11")
     expect(summary.dailyCounts.every((day) => day.count === 0)).toBe(true)
     expect(summary.typeCounts).toHaveLength(5)
     expect(summary.typeCounts.every((item) => item.count === 0)).toBe(true)
@@ -187,6 +199,25 @@ describe("buildInsightsSummary", () => {
     expect(summary.totalCount).toBe(1)
     expect(summary.dailyCounts.every((day) => day.count === 0)).toBe(true)
   })
+
+  it("uses calendar-month boundaries across a leap year", () => {
+    const leapYearNow = Date.UTC(2024, 2, 1, 12, 0, 0)
+    const summary = buildInsightsSummary([], leapYearNow, "UTC")
+
+    expect(summary.dailyCounts[0]?.date).toBe("2023-04-01")
+    expect(summary.dailyCounts.at(-1)?.date).toBe("2024-03-01")
+    expect(summary.dailyCounts.some((day) => day.date === "2024-02-29")).toBe(
+      true
+    )
+  })
+
+  it("starts on the expected month boundary when today is month start", () => {
+    const monthStartNow = Date.UTC(2026, 0, 1, 12, 0, 0)
+    const summary = buildInsightsSummary([], monthStartNow, "UTC")
+
+    expect(summary.dailyCounts[0]?.date).toBe("2025-02-01")
+    expect(summary.dailyCounts.at(-1)?.date).toBe("2026-01-01")
+  })
 })
 
 describe("insights view model", () => {
@@ -258,6 +289,6 @@ describe("insights view model", () => {
     expect(viewModel.hasContent).toBe(false)
     expect(viewModel.typeRows).toEqual([])
     expect(viewModel.tagRows).toEqual([])
-    expect(viewModel.heatmapDays).toHaveLength(365)
+    expect(viewModel.heatmapDays).toHaveLength(346)
   })
 })

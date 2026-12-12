@@ -4,7 +4,7 @@
 
 | 任务                     | 先读                                                                              |
 | ------------------------ | --------------------------------------------------------------------------------- |
-| 任意任务                 | [AGENTS](../AGENTS.md)、当前 OpenSpec change                                      |
+| 任意任务                 | [AGENTS](../AGENTS.md)、目标模块相关源码                                           |
 | 产品行为或模块拆分       | [Product](PRODUCT.md)                                                             |
 | 架构、后端、数据边界     | [Architecture](ARCHITECTURE.md)                                                   |
 | 接口、采集、媒体上传访问 | [Contracts](CONTRACTS.md)                                                         |
@@ -21,6 +21,5 @@
 - `DEVELOPMENT.md`：运行命令、验证规则、环境配置。
 - `TESTING.md`：测试目录归属、命名、运行入口和后续收敛方案。
 - `design/`：视觉和交互参考，原型不是业务实现。
-- `openspec/changes/`：单次变更的 proposal、spec、design、tasks。
 
 新增文档前先判断是否能放进以上文件。避免同一事实多处维护。

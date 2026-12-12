@@ -22,7 +22,7 @@ export function LandingTools() {
         <ToolCard
           icon={<ChartBarIcon className="h-5 w-5" />}
           title="Insights"
-          description="看看灵感如何慢慢积累。365 天热力图、内容类型构成和趋势，帮你重新发现过去的灵感。"
+          description="看看灵感如何慢慢积累。过去 12 个月热力图、内容类型构成和趋势，帮你重新发现过去的灵感。"
         >
           <div className="rounded-lg bg-[#f7f6f2] p-5">
             <div className="mb-4 flex flex-col gap-4 sm:flex-row">

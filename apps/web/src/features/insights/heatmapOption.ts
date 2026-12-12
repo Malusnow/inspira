@@ -34,7 +34,7 @@ const CELL_RADIUS = 3
 const CALENDAR_TOP = 24
 
 /**
- * Builds the ECharts option for the 365 day calendar heatmap.
+ * Builds the ECharts option for the rolling 12-calendar-month heatmap.
  *
  * ECharts lays calendar days out week by week, so a window that opens mid-week
  * leaves the first column ragged. The days between the window start and the

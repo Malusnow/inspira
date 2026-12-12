@@ -8,7 +8,7 @@ export const INSIGHTS_TYPE_ORDER: readonly InspirationType[] = [
   "video"
 ]
 
-export const INSIGHTS_HEATMAP_WINDOW_DAYS = 365
+export const INSIGHTS_HEATMAP_WINDOW_MONTHS = 12
 export const INSIGHTS_ACTIVE_WINDOW_DAYS = 30
 export const INSIGHTS_TOP_TAG_LIMIT = 5
 /** Monday, matching the Settings prototype's default week start. */
@@ -142,6 +142,24 @@ export function buildInsightsDateKeys(endDateKey: string, days: number) {
   return dateKeys
 }
 
+/** Builds an inclusive, ascending series of calendar-day keys. */
+export function buildInsightsDateKeyRange(
+  startDateKey: string,
+  endDateKey: string
+) {
+  const dateKeys: string[] = []
+
+  for (
+    let dateKey = startDateKey;
+    dateKey <= endDateKey;
+    dateKey = shiftInsightsDateKey(dateKey, 1)
+  ) {
+    dateKeys.push(dateKey)
+  }
+
+  return dateKeys
+}
+
 function getMonthKey(dateKey: string) {
   return dateKey.slice(0, 7)
 }
@@ -154,6 +172,19 @@ function shiftMonthKey(monthKey: string, months: number) {
   const shiftedMonth = (totalMonths % 12) + 1
 
   return `${String(shiftedYear).padStart(4, "0")}-${String(shiftedMonth).padStart(2, "0")}`
+}
+
+/** First day of the current calendar month and its preceding months. */
+export function getInsightsMonthWindowStartDateKey(
+  todayKey: string,
+  months: number
+) {
+  const startMonthKey = shiftMonthKey(
+    getMonthKey(todayKey),
+    -(Math.max(months, 1) - 1)
+  )
+
+  return `${startMonthKey}-01`
 }
 
 /**
@@ -173,9 +204,12 @@ export function buildInsightsSummary(
   const previousWeekStartKey = shiftInsightsDateKey(weekStartKey, -7)
   const currentMonthKey = getMonthKey(todayKey)
   const previousMonthKey = shiftMonthKey(currentMonthKey, -1)
-  const heatmapDateKeys = buildInsightsDateKeys(
-    todayKey,
-    INSIGHTS_HEATMAP_WINDOW_DAYS
+  const heatmapDateKeys = buildInsightsDateKeyRange(
+    getInsightsMonthWindowStartDateKey(
+      todayKey,
+      INSIGHTS_HEATMAP_WINDOW_MONTHS
+    ),
+    todayKey
   )
   const activeWindowStartKey =
     heatmapDateKeys[heatmapDateKeys.length - INSIGHTS_ACTIVE_WINDOW_DAYS] ??

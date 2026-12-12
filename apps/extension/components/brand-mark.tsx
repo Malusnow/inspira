@@ -1,12 +1,7 @@
-import { useId, type ReactNode } from "react"
+import { useId } from "react"
 
-import { COLORS, FONT_FAMILY, POPUP_WIDTH } from "~/components/theme"
+import { COLORS } from "~/components/theme"
 
-/**
- * Brand mark variants from the prototype: the gradient diamond for saved
- * content, and the outlined diamond carrying a dot (signed out) or a cross
- * (could not save) for message states.
- */
 export type BrandMarkVariant = "brand" | "plain" | "signin" | "failed"
 
 const MARK_SIZE = 26
@@ -79,47 +74,5 @@ export function BrandMark({
         />
       ) : null}
     </svg>
-  )
-}
-
-export function PopupStyles() {
-  return (
-    <style>{`
-      @keyframes inspira-spin { to { transform: rotate(360deg); } }
-      .inspira-field::placeholder { color: ${COLORS.placeholder}; }
-      .inspira-field:focus { outline: none; }
-    `}</style>
-  )
-}
-
-export function PopupFrame({
-  children,
-  compact = false
-}: {
-  children: ReactNode
-  compact?: boolean
-}) {
-  return (
-    <div
-      style={{
-        width: POPUP_WIDTH,
-        boxSizing: "border-box",
-        padding: "19px 22px 20px",
-        background: "#FFFFFF",
-        color: COLORS.text,
-        fontFamily: FONT_FAMILY,
-        fontSize: 14,
-        ...(compact
-          ? { minHeight: 148, display: "flex", alignItems: "center" }
-          : null)
-      }}>
-      <div style={{ width: "100%" }}>{children}</div>
-    </div>
-  )
-}
-
-export function Divider() {
-  return (
-    <div style={{ height: 1, background: COLORS.divider, margin: "0 -22px" }} />
   )
 }

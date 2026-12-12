@@ -1,112 +1,42 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+// @ts-ignore
+import "./assets/popup.css"
 
-import {
-  LoginLink,
-  MessageState,
-  RetryButton,
-  SavingState
-} from "~/components/message-state"
-import { PopupStyles } from "~/components/popup-shell"
-import { SavedState } from "~/components/saved-state"
-import { sendRuntimeMessage, setBadgeText } from "~/lib/browser"
-import {
-  MissingConfigError,
-  readExtensionConfig,
-  type ExtensionConfig
-} from "~/lib/config"
-import type {
-  AuthStatus,
-  CaptureIntent,
-  ExtensionResponse
-} from "~/lib/messages"
-import {
-  MANUAL_RETRY_HINT,
-  responseToView,
-  takePendingCaptureIntent,
-  type PopupView
-} from "~/lib/popup-view"
+import type { CaptureErrorCode } from "@inspira/contracts"
 
-function PopupBody({ config }: { config: ExtensionConfig }) {
-  const [view, setView] = useState<PopupView>({ kind: "preparing" })
-  const attemptRef = useRef(0)
-  const startedRef = useRef(false)
-  const currentIntentRef = useRef<CaptureIntent>({ kind: "page" })
+import { PopupLink } from "~/components/popup-link"
+import { RetryButton } from "~/components/retry-button"
+import { useExtensionConfig } from "~/hooks/use-extension-config"
+import { usePopupCapture } from "~/hooks/use-popup-capture"
+import { MessageState } from "~/view/message-state"
+import { SavedState } from "~/view/saved-state"
+import { SavingState } from "~/view/saving-state"
 
-  const readAuthStatus = useCallback(async (): Promise<AuthStatus> => {
-    let response: ExtensionResponse
+const FAILURE_COPY: Record<CaptureErrorCode, string> = {
+  UNAUTHENTICATED: "请先登录，再重新保存这一条。",
+  INVALID_INPUT: "采集内容不完整，请回到原页面重新发起保存。",
+  WORKSPACE_UNAVAILABLE: "目标工作区不可用，请在 Inspira 中检查。",
+  SOURCE_UNAVAILABLE: "无法读取此页面或图片，请确认来源可访问后重新发起保存。",
+  REQUEST_CONFLICT: "保存请求异常，请关闭插件后重新发起保存。",
+  TEMPORARY_FAILURE: "暂时无法确认保存结果，重试可能重复保存。"
+}
 
-    try {
-      response = await sendRuntimeMessage<ExtensionResponse>({
-        type: "auth-status"
-      })
-    } catch {
-      return "unknown"
-    }
+function Popup() {
+  const configState = useExtensionConfig()
+  const { state, retry } = usePopupCapture(configState.status === "ready")
 
-    return response.ok && response.type === "auth-status"
-      ? response.authStatus
-      : "unknown"
-  }, [])
+  if (configState.status === "error") {
+    return (
+      <MessageState
+        mark="failed"
+        title="插件尚未配置"
+        description={configState.description}
+      />
+    )
+  }
 
-  const startCapture = useCallback(
-    async (intent: CaptureIntent) => {
-      currentIntentRef.current = intent
-      const attempt = (attemptRef.current += 1)
-      const authStatus = await readAuthStatus()
+  const { config } = configState
 
-      if (attemptRef.current !== attempt) {
-        return
-      }
-
-      if (authStatus !== "authenticated") {
-        setView({ kind: "signin" })
-        return
-      }
-
-      setView({ kind: "saving" })
-
-      let response: ExtensionResponse
-
-      try {
-        response = await sendRuntimeMessage<ExtensionResponse>({
-          type: "capture-intent",
-          intent
-        })
-      } catch {
-        if (attemptRef.current === attempt) {
-          setView({
-            kind: "failed",
-            message: "无法连接后台保存服务。",
-            canRetry: true
-          })
-        }
-        return
-      }
-
-      if (attemptRef.current === attempt) {
-        setView(responseToView(response))
-      }
-    },
-    [readAuthStatus]
-  )
-
-  useEffect(() => {
-    if (startedRef.current) {
-      return
-    }
-
-    startedRef.current = true
-
-    void (async () => {
-      await setBadgeText("")
-
-      const pendingIntent = await takePendingCaptureIntent()
-
-      await startCapture(pendingIntent ?? { kind: "page" })
-    })()
-  }, [startCapture])
-
-  switch (view.kind) {
+  switch (state.status) {
     case "preparing":
       return (
         <MessageState
@@ -117,14 +47,14 @@ function PopupBody({ config }: { config: ExtensionConfig }) {
       )
     case "saving":
       return <SavingState />
-    case "signin":
+    case "unauthorized":
       return (
         <MessageState
           mark="signin"
           title="无法保存到 Inspira"
           description={
             <>
-              请先 <LoginLink landingUrl={config.landingUrl} />
+              请先 <PopupLink href={config.landingUrl}>登录</PopupLink>
               ，再重新保存这一条。
             </>
           }
@@ -133,9 +63,9 @@ function PopupBody({ config }: { config: ExtensionConfig }) {
     case "saved":
       return (
         <SavedState
-          inspirationId={view.inspirationId}
+          inspirationId={state.inspirationId}
           landingUrl={config.landingUrl}
-          onAutoClose={() => window.close()}
+          onClose={() => window.close()}
         />
       )
     case "failed":
@@ -143,59 +73,19 @@ function PopupBody({ config }: { config: ExtensionConfig }) {
         <MessageState
           mark="failed"
           title="无法保存到 Inspira"
-          description={
-            view.canRetry ? view.message : `${view.message}${MANUAL_RETRY_HINT}`
-          }
+          description={FAILURE_COPY[state.code] ?? state.message}
           action={
-            view.canRetry ? (
-              <RetryButton
-                onClick={() => void startCapture(currentIntentRef.current)}
-              />
+            state.code === "TEMPORARY_FAILURE" ? (
+              <RetryButton onClick={retry} />
+            ) : state.code === "WORKSPACE_UNAVAILABLE" ? (
+              <PopupLink href={config.landingUrl}>打开 Inspira</PopupLink>
+            ) : state.code === "UNAUTHENTICATED" ? (
+              <PopupLink href={config.landingUrl}>登录</PopupLink>
             ) : undefined
           }
         />
       )
   }
-}
-
-function ConfigErrorState({ error }: { error: MissingConfigError }) {
-  return (
-    <MessageState
-      mark="failed"
-      title="插件尚未配置"
-      description={`缺少 ${error.missingKeys.join("、")}，请先按 README 写入 .env.local。`}
-    />
-  )
-}
-
-function Popup() {
-  const config = useMemo<ExtensionConfig | MissingConfigError>(() => {
-    try {
-      return readExtensionConfig()
-    } catch (error) {
-      if (error instanceof MissingConfigError) {
-        return error
-      }
-
-      throw error
-    }
-  }, [])
-
-  if (config instanceof MissingConfigError) {
-    return (
-      <>
-        <PopupStyles />
-        <ConfigErrorState error={config} />
-      </>
-    )
-  }
-
-  return (
-    <>
-      <PopupStyles />
-      <PopupBody config={config} />
-    </>
-  )
 }
 
 export default Popup

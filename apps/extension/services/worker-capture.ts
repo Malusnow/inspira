@@ -1,10 +1,11 @@
-import { saveCapture } from "~/lib/backend"
 import {
-  queryActiveTab,
-  readPageSnapshot,
-  type PageSnapshot
-} from "~/lib/browser"
+  saveCapture,
+  updateCaptureDetails as updateDetails
+} from "~/api/capture"
+import { queryActiveTab } from "~/lib/browser"
 import type { CaptureIntent, CaptureOutcome } from "~/lib/messages"
+import { readPageSnapshot, type PageSnapshot } from "~/lib/page-snapshot"
+import { isCapturableUrl, toCapturableUrl } from "~/lib/url"
 
 const SOURCE_UNAVAILABLE_MESSAGE = "这个页面不支持读取内容。"
 
@@ -16,50 +17,11 @@ function failed(): CaptureOutcome {
   }
 }
 
-/** One user action gets one id; only a transport retry may reuse it. */
-export function createClientRequestId() {
+function createClientRequestId() {
   return crypto.randomUUID()
 }
 
-function isCapturableUrl(url: string | undefined): url is string {
-  if (!url) {
-    return false
-  }
-
-  try {
-    const { protocol } = new URL(url)
-
-    return protocol === "http:" || protocol === "https:"
-  } catch {
-    return false
-  }
-}
-
-/**
- * Resolves a possibly relative address and drops anything that is not http(s),
- * so a `data:` or relative `og:image` never fails the whole capture.
- */
-function toCapturableUrl(
-  value: string | undefined,
-  base: string | undefined
-): string | undefined {
-  if (!value) {
-    return undefined
-  }
-
-  try {
-    const resolved = base
-      ? new URL(value, base).toString()
-      : new URL(value).toString()
-
-    return isCapturableUrl(resolved) ? resolved : undefined
-  } catch {
-    return undefined
-  }
-}
-
-/** Clicking the toolbar icon captures the active page. */
-export async function captureActivePage(): Promise<CaptureOutcome> {
+async function captureActivePage(): Promise<CaptureOutcome> {
   const tab = await queryActiveTab()
 
   if (!tab?.id || !isCapturableUrl(tab.url)) {
@@ -71,7 +33,6 @@ export async function captureActivePage(): Promise<CaptureOutcome> {
   try {
     snapshot = await readPageSnapshot(tab.id)
   } catch {
-    // chrome://, the Web Store and protected pages cannot be injected into.
     return failed()
   }
 
@@ -86,8 +47,7 @@ export async function captureActivePage(): Promise<CaptureOutcome> {
   })
 }
 
-/** Context menu on a selection; needs no injected reader. */
-async function captureSelectionIntent(
+async function captureQuote(
   intent: Extract<CaptureIntent, { kind: "quote" }>
 ): Promise<CaptureOutcome> {
   const sourceUrl = isCapturableUrl(intent.sourceUrl)
@@ -109,23 +69,22 @@ async function captureSelectionIntent(
   })
 }
 
-/** Context menu on an image; the backend transfers it into managed media. */
-async function captureImageIntent(
+async function captureImage(
   intent: Extract<CaptureIntent, { kind: "image" }>
 ): Promise<CaptureOutcome> {
   const sourceUrl = isCapturableUrl(intent.sourceUrl)
     ? intent.sourceUrl
     : undefined
-  const resolvedImageUrl = toCapturableUrl(intent.imageUrl, sourceUrl)
+  const imageUrl = toCapturableUrl(intent.imageUrl, sourceUrl)
 
-  if (!resolvedImageUrl) {
+  if (!imageUrl) {
     return failed()
   }
 
   return saveCapture({
     clientRequestId: createClientRequestId(),
     kind: "image",
-    imageUrl: resolvedImageUrl,
+    imageUrl,
     sourceUrl,
     pageTitle: intent.pageTitle,
     capturedAt: Date.now()
@@ -139,8 +98,16 @@ export async function captureIntent(
     case "page":
       return await captureActivePage()
     case "quote":
-      return await captureSelectionIntent(intent)
+      return await captureQuote(intent)
     case "image":
-      return await captureImageIntent(intent)
+      return await captureImage(intent)
   }
+}
+
+export function updateCaptureDetails(
+  inspirationId: string,
+  tags: string[],
+  note?: string
+) {
+  return updateDetails(inspirationId, tags, note)
 }

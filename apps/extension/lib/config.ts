@@ -1,8 +1,4 @@
-/**
- * Build-time configuration. Plasmo inlines `PLASMO_PUBLIC_*` values at build
- * time, so a missing value must fail loudly instead of turning into an empty
- * string that breaks sign-in later. See apps/extension/README.md.
- */
+/** 读取并校验插件构建配置。 */
 const LANDING_URL_FALLBACK = "https://inspira.app"
 
 export type ExtensionConfig = {
@@ -37,15 +33,22 @@ export function readExtensionConfig(): ExtensionConfig {
   )
   const convexUrl = readEnv(process.env.PLASMO_PUBLIC_CONVEX_URL)
   const syncHost = readEnv(process.env.PLASMO_PUBLIC_CLERK_SYNC_HOST)
+  const missingKeys: string[] = []
 
-  if (!clerkPublishableKey || !convexUrl || !syncHost) {
-    throw new MissingConfigError([
-      ...(clerkPublishableKey
-        ? []
-        : ["PLASMO_PUBLIC_CLERK_PUBLISHABLE_KEY"]),
-      ...(convexUrl ? [] : ["PLASMO_PUBLIC_CONVEX_URL"]),
-      ...(syncHost ? [] : ["PLASMO_PUBLIC_CLERK_SYNC_HOST"])
-    ])
+  if (!clerkPublishableKey) {
+    missingKeys.push("PLASMO_PUBLIC_CLERK_PUBLISHABLE_KEY")
+  }
+
+  if (!convexUrl) {
+    missingKeys.push("PLASMO_PUBLIC_CONVEX_URL")
+  }
+
+  if (!syncHost) {
+    missingKeys.push("PLASMO_PUBLIC_CLERK_SYNC_HOST")
+  }
+
+  if (missingKeys.length > 0) {
+    throw new MissingConfigError(missingKeys)
   }
 
   return {
