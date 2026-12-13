@@ -5,18 +5,11 @@ export interface UseDismissOnOutsidePointerOptions {
   /** Portaled layers; a layer is never nested inside the other ones. */
   layers: Array<RefObject<HTMLElement | null>>
   onDismiss: () => void
-  /**
-   * Captures the Escape keydown instead of letting it bubble. Needed by layers
-   * hosted inside a Drawer, whose own Escape handling would win otherwise.
-   */
+  // 先处理 Escape，避免外层 Drawer 抢先关闭。
   captureEscape?: boolean
 }
 
-/**
- * Closes a floating layer on outside pointer-down or Escape. Handlers are read
- * through refs, so passing a fresh callback on every render never re-binds the
- * listeners.
- */
+// 点击外部或按 Escape 关闭；通过 ref 读取最新回调，避免反复绑定监听。
 export function useDismissOnOutsidePointer({
   enabled,
   layers,

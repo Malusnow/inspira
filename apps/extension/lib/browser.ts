@@ -92,11 +92,7 @@ export function setBadgeText(text: string) {
   chrome.action.setBadgeText({ text })
 }
 
-/**
- * Opens the popup from the worker, which is how a context-menu capture surfaces
- * its result. Chrome only allows this from a user gesture and only in recent
- * versions, so callers fall back to a badge when this returns false.
- */
+// 右键采集后尝试打开 Popup；Chrome 不支持或拒绝时由调用方显示徽标。
 export async function openPopup(): Promise<boolean> {
   const action = chrome.action as unknown as {
     openPopup?: () => Promise<void>

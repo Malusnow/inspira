@@ -1,5 +1,5 @@
 import { paginationOptsValidator } from "convex/server"
-import { ConvexError } from "convex/values"
+import { ConvexError, v } from "convex/values"
 
 import type { Doc, Id } from "./_generated/dataModel"
 import type { MutationCtx, QueryCtx } from "./_generated/server"
@@ -7,31 +7,14 @@ import { mutation, query } from "./_generated/server"
 import { requireOwner } from "./lib/auth"
 import { hydrateInspiration } from "./lib/inspirations"
 import {
-  addWorkspaceItemArgs,
-  cleanWorkspaceIds,
   cleanWorkspaceName,
-  createWorkspaceArgs,
-  deleteWorkspaceMembership,
-  deleteWorkspaceMembershipsForWorkspace,
-  ensureWorkspaceMemberships,
-  listWorkspaceMembershipsByWorkspace,
-  removeWorkspaceItemArgs,
-  renameWorkspaceArgs,
-  resolveOwnedWorkspaceIds,
-  setItemWorkspacesArgs,
-  syncWorkspaceMemberships,
   touchWorkspaces,
-  toWorkspaceNameKey,
-  workspaceIdArgs,
   workspaceItemUnavailableError,
   workspaceUnavailableError
 } from "./lib/workspaces"
 
 const PREVIEW_ITEM_LIMIT = 3
-/**
- * Bounded window for workspace overview data and deletion cleanup. Detail
- * items use cursor pagination and are not constrained by this limit.
- */
+// 总览和选择器最多读取 500 项；详情分页，删除不受此上限限制。
 const WORKSPACE_ITEM_LIMIT = 500
 
 async function getOwnedWorkspace(
@@ -95,17 +78,16 @@ export const listMine = query({
       .order("desc")
       .take(WORKSPACE_ITEM_LIMIT)
 
-    // One membership query per workspace, then hydrate the newest preview items.
-    // `itemCount` is the membership count, so an item that belongs to several
-    // workspaces is counted once in each of them and never duplicated inside one.
+    // 每区按归属计数，只为最新三条内容补充预览。
     return await Promise.all(
       workspaces.map(async (workspace) => {
-        const memberships = await listWorkspaceMembershipsByWorkspace(
-          ctx,
-          ownerId,
-          workspace._id,
-          WORKSPACE_ITEM_LIMIT
-        )
+        const memberships = await ctx.db
+          .query("workspaceMemberships")
+          .withIndex("by_owner_workspace_createdAt", (q) =>
+            q.eq("ownerId", ownerId).eq("workspaceId", workspace._id)
+          )
+          .order("desc")
+          .take(WORKSPACE_ITEM_LIMIT)
         const previewItems = await Promise.all(
           memberships.slice(0, PREVIEW_ITEM_LIMIT).map(async (membership) => {
             const item = await ctx.db.get(membership.inspirationId)
@@ -135,7 +117,6 @@ export const listMine = query({
   }
 })
 
-/** Lightweight workspace names for assignment pickers; no counts or previews. */
 export const listOptions = query({
   args: {},
   handler: async (ctx) => {
@@ -154,11 +135,11 @@ export const listOptions = query({
 })
 
 export const create = mutation({
-  args: createWorkspaceArgs,
+  args: { name: v.string() },
   handler: async (ctx, args) => {
     const ownerId = await requireOwner(ctx)
     const name = cleanWorkspaceName(args.name)
-    const nameKey = toWorkspaceNameKey(name)
+    const nameKey = name.toLocaleLowerCase()
     const existingWorkspace = await ctx.db
       .query("workspaces")
       .withIndex("by_owner_nameKey", (q) =>
@@ -186,7 +167,7 @@ export const create = mutation({
 })
 
 export const getMetadata = query({
-  args: workspaceIdArgs,
+  args: { id: v.id("workspaces") },
   handler: async (ctx, args) => {
     const ownerId = await requireOwner(ctx)
     const workspace = await getOwnedWorkspace(ctx, args.id, ownerId)
@@ -200,10 +181,9 @@ export const getMetadata = query({
   }
 })
 
-/** Inspirations in one workspace, ordered by newest membership first. */
 export const listItems = query({
   args: {
-    ...workspaceIdArgs,
+    id: v.id("workspaces"),
     paginationOpts: paginationOptsValidator
   },
   handler: async (ctx, args) => {
@@ -233,13 +213,14 @@ export const listItems = query({
   }
 })
 
-export const rename = mutation({
-  args: renameWorkspaceArgs,
+export const update = mutation({
+  args: { id: v.id("workspaces"), name: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const ownerId = await requireOwner(ctx)
     const workspace = await getOwnedWorkspace(ctx, args.id, ownerId)
+    if (args.name === undefined) return workspace._id
     const name = cleanWorkspaceName(args.name)
-    const nameKey = toWorkspaceNameKey(name)
+    const nameKey = name.toLocaleLowerCase()
 
     if (nameKey === workspace.nameKey) {
       return workspace._id
@@ -269,26 +250,32 @@ export const rename = mutation({
   }
 })
 
-/**
- * Deletes the workspace and its memberships only. Inspirations stay in the
- * owner's library, and their memberships in other workspaces are untouched.
- */
+// 只删除工作区及其归属，保留灵感和其他工作区中的归属。
 export const remove = mutation({
-  args: workspaceIdArgs,
+  args: { id: v.id("workspaces") },
   handler: async (ctx, args) => {
     const ownerId = await requireOwner(ctx)
     const workspace = await getOwnedWorkspace(ctx, args.id, ownerId)
 
-    await deleteWorkspaceMembershipsForWorkspace(ctx, ownerId, workspace._id)
+    // 删除全部归属，不沿用总览的读取上限。
+    const memberships = await ctx.db
+      .query("workspaceMemberships")
+      .withIndex("by_owner_workspace_createdAt", (q) =>
+        q.eq("ownerId", ownerId).eq("workspaceId", workspace._id)
+      )
+      .collect()
+    for (const membership of memberships) await ctx.db.delete(membership._id)
     await ctx.db.delete(workspace._id)
 
     return workspace._id
   }
 })
 
-/** Removes a single membership; the content itself is left untouched. */
 export const removeItem = mutation({
-  args: removeWorkspaceItemArgs,
+  args: {
+    workspaceId: v.id("workspaces"),
+    inspirationId: v.id("inspirations")
+  },
   handler: async (ctx, args) => {
     const ownerId = await requireOwner(ctx)
     const workspace = await getOwnedWorkspace(ctx, args.workspaceId, ownerId)
@@ -298,80 +285,19 @@ export const removeItem = mutation({
       throw workspaceItemUnavailableError()
     }
 
-    const removed = await deleteWorkspaceMembership(
-      ctx,
-      ownerId,
-      item._id,
-      workspace._id
-    )
-
-    if (!removed) {
-      throw workspaceItemUnavailableError()
-    }
+    const membership = await ctx.db
+      .query("workspaceMemberships")
+      .withIndex("by_owner_inspiration_workspace", (q) =>
+        q
+          .eq("ownerId", ownerId)
+          .eq("inspirationId", item._id)
+          .eq("workspaceId", workspace._id)
+      )
+      .first()
+    if (!membership) throw workspaceItemUnavailableError()
+    await ctx.db.delete(membership._id)
 
     await touchWorkspaces(ctx, [workspace._id])
-
-    return item._id
-  }
-})
-
-/**
- * Adds one membership without disturbing the item's other workspaces. Already
- * present memberships are a no-op, so this is safe to retry.
- */
-export const addItem = mutation({
-  args: addWorkspaceItemArgs,
-  handler: async (ctx, args) => {
-    const ownerId = await requireOwner(ctx)
-    const workspace = await getOwnedWorkspace(ctx, args.workspaceId, ownerId)
-    const item = await ctx.db.get(args.inspirationId)
-
-    if (!item || item.ownerId !== ownerId) {
-      throw workspaceItemUnavailableError()
-    }
-
-    const added = await ensureWorkspaceMemberships(ctx, ownerId, item._id, [
-      workspace._id
-    ])
-
-    if (added.length > 0) {
-      await touchWorkspaces(ctx, [workspace._id])
-    }
-
-    return item._id
-  }
-})
-
-/**
- * Replaces the item's whole workspace set. Used by the Web multi-select editor:
- * missing memberships are added, unchecked ones are removed, so a selected
- * workspace never silently pushes the item out of another one.
- */
-export const setItemWorkspaces = mutation({
-  args: setItemWorkspacesArgs,
-  handler: async (ctx, args) => {
-    const ownerId = await requireOwner(ctx)
-    const item = await ctx.db.get(args.inspirationId)
-
-    if (!item || item.ownerId !== ownerId) {
-      throw workspaceItemUnavailableError()
-    }
-
-    const workspaceIds = await resolveOwnedWorkspaceIds(
-      ctx,
-      ownerId,
-      // Normalized like the note / capture write paths so the multi-select
-      // editor cannot bypass the per-inspiration workspace cap.
-      cleanWorkspaceIds({ workspaceIds: args.workspaceIds })
-    )
-    const { added, removed } = await syncWorkspaceMemberships(
-      ctx,
-      ownerId,
-      item._id,
-      workspaceIds
-    )
-
-    await touchWorkspaces(ctx, [...added, ...removed])
 
     return item._id
   }

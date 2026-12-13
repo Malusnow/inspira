@@ -72,7 +72,9 @@ const DARK_SEMANTIC_TOKENS = {
   lineStrong: "#464a47"
 } satisfies SemanticTokens
 
-export function buildSemanticTokens(resolvedMode: ResolvedThemeMode): SemanticTokens {
+export function buildSemanticTokens(
+  resolvedMode: ResolvedThemeMode
+): SemanticTokens {
   return resolvedMode === "dark" ? DARK_SEMANTIC_TOKENS : LIGHT_SEMANTIC_TOKENS
 }
 
@@ -86,10 +88,17 @@ function pickScaleStep(scale: ColorScale10, index: number) {
   return scale[clampScaleIndex(index)]
 }
 
-function pickStateStep(scale: ColorScale10, brandIndex: number, preferredIndex: number, fallbackIndex: number) {
+function pickStateStep(
+  scale: ColorScale10,
+  brandIndex: number,
+  preferredIndex: number,
+  fallbackIndex: number
+) {
   const preferred = clampScaleIndex(preferredIndex)
 
-  return scale[preferred === brandIndex ? clampScaleIndex(fallbackIndex) : preferred]
+  return scale[
+    preferred === brandIndex ? clampScaleIndex(fallbackIndex) : preferred
+  ]
 }
 
 function toLinearChannel(channel: number) {
@@ -102,7 +111,11 @@ export function relativeLuminance(hex: string) {
   const green = Number.parseInt(hex.slice(3, 5), 16)
   const blue = Number.parseInt(hex.slice(5, 7), 16)
 
-  return 0.2126 * toLinearChannel(red) + 0.7152 * toLinearChannel(green) + 0.0722 * toLinearChannel(blue)
+  return (
+    0.2126 * toLinearChannel(red) +
+    0.7152 * toLinearChannel(green) +
+    0.0722 * toLinearChannel(blue)
+  )
 }
 
 export function contrastRatio(first: string, second: string) {
@@ -116,8 +129,12 @@ export function contrastRatio(first: string, second: string) {
 
 function mixHex(from: string, to: string, amount: number): HexColor {
   const ratio = Math.min(1, Math.max(0, amount))
-  const fromRgb = [1, 3, 5].map((offset) => Number.parseInt(from.slice(offset, offset + 2), 16))
-  const toRgb = [1, 3, 5].map((offset) => Number.parseInt(to.slice(offset, offset + 2), 16))
+  const fromRgb = [1, 3, 5].map((offset) =>
+    Number.parseInt(from.slice(offset, offset + 2), 16)
+  )
+  const toRgb = [1, 3, 5].map((offset) =>
+    Number.parseInt(to.slice(offset, offset + 2), 16)
+  )
   const channel = (start: number, end: number) =>
     Math.round(start + (end - start) * ratio)
       .toString(16)
@@ -136,11 +153,7 @@ const BRAND_TEXT_CONTRAST = 4.5
 const BRAND_TEXT_HOVER_SHIFT = 0.14
 const BRAND_INK_SEARCH_STEPS = 16
 
-/**
- * 主色不能同时充当填充与文字色：过浅的主色在浅色表面、过深的主色在深色表面上都会让文字失去对比度。
- * 这里以当前模式的表面色为基准，只在必要时把主色朝该模式的墨色混合，
- * 得到刚好满足对比度阈值的「文字主色」，填充色仍保持原始主色。
- */
+// 只调整文字主色以满足对比度，填充主色保留原值。
 function buildBrandTextInk(brand: HexColor, semantic: SemanticTokens) {
   const surface = semantic.surface
   const ink = semantic.inkStrong
@@ -158,7 +171,9 @@ function buildBrandTextInk(brand: HexColor, semantic: SemanticTokens) {
   for (let step = 0; step < BRAND_INK_SEARCH_STEPS; step += 1) {
     const middle = (lower + upper) / 2
 
-    if (contrastRatio(mixHex(brand, ink, middle), surface) >= BRAND_TEXT_CONTRAST) {
+    if (
+      contrastRatio(mixHex(brand, ink, middle), surface) >= BRAND_TEXT_CONTRAST
+    ) {
       upper = middle
     } else {
       lower = middle
@@ -190,14 +205,24 @@ export function buildThemeVariables(
   const brandActive = isDark
     ? pickStateStep(scale, brandIndex, brandIndex - 2, brandIndex + 2)
     : pickStateStep(scale, brandIndex, brandIndex + 2, brandIndex - 2)
-  const brandFocus = isDark ? mixWithCanvas(primaryColor, 42) : pickScaleStep(scale, brandIndex - 2)
-  const brandSoft = isDark ? mixWithCanvas(primaryColor, 22) : pickScaleStep(scale, brandIndex - 4)
-  const brandSoftHover = isDark ? mixWithCanvas(primaryColor, 32) : pickScaleStep(scale, brandIndex - 3)
-  const brandLine = isDark ? mixWithCanvas(primaryColor, 48) : pickScaleStep(scale, brandIndex - 2)
+  const brandFocus = isDark
+    ? mixWithCanvas(primaryColor, 42)
+    : pickScaleStep(scale, brandIndex - 2)
+  const brandSoft = isDark
+    ? mixWithCanvas(primaryColor, 22)
+    : pickScaleStep(scale, brandIndex - 4)
+  const brandSoftHover = isDark
+    ? mixWithCanvas(primaryColor, 32)
+    : pickScaleStep(scale, brandIndex - 3)
+  const brandLine = isDark
+    ? mixWithCanvas(primaryColor, 48)
+    : pickScaleStep(scale, brandIndex - 2)
   const brandMuted = isDark
     ? pickStateStep(scale, brandIndex, brandIndex - 1, brandIndex + 1)
     : pickStateStep(scale, brandIndex, brandIndex + 1, brandIndex - 1)
-  const brandDisabled = isDark ? mixWithCanvas(primaryColor, 28) : pickScaleStep(scale, brandIndex - 3)
+  const brandDisabled = isDark
+    ? mixWithCanvas(primaryColor, 28)
+    : pickScaleStep(scale, brandIndex - 3)
   const brandTextAnti = getReadableTextColor(primaryColor)
   const semantic = buildSemanticTokens(resolvedMode)
   const brandText = buildBrandTextInk(primaryColor, semantic)
@@ -250,7 +275,9 @@ export function buildThemeVariables(
     "--td-bg-color-secondarycomponent-hover": "var(--color-line-strong)",
     "--td-bg-color-secondarycomponent-active": "var(--color-ink-muted)",
     "--td-bg-color-component-disabled": "var(--color-surface-hover)",
-    "--td-bg-color-specialcomponent": isDark ? "transparent" : "var(--color-surface)",
+    "--td-bg-color-specialcomponent": isDark
+      ? "transparent"
+      : "var(--color-surface)",
     "--td-text-color-primary": "var(--color-ink-strong)",
     "--td-text-color-secondary": "var(--color-ink)",
     "--td-text-color-placeholder": "var(--color-ink-muted)",
@@ -265,7 +292,10 @@ export function buildThemeVariables(
   }
 }
 
-export function applyThemeVariables(root: HTMLElement, variables: ThemeVariables) {
+export function applyThemeVariables(
+  root: HTMLElement,
+  variables: ThemeVariables
+) {
   Object.entries(variables).forEach(([name, value]) => {
     root.style.setProperty(name, value)
   })

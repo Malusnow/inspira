@@ -1,10 +1,6 @@
 import type { Id } from "../../../../convex/_generated/dataModel"
 
-/**
- * Contracts model ids as plain strings so they stay framework-agnostic, while
- * Convex brands them. Funnelling the cast through these helpers keeps the
- * conversion explicit and out of feature components.
- */
+/** 只做 TypeScript 类型转换，不验证 ID 是否存在或是否属于当前用户。 */
 export function toInspirationId(id: string) {
   return id as Id<"inspirations">
 }

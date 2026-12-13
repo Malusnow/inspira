@@ -14,10 +14,10 @@ import type * as inspirations from "../inspirations.js";
 import type * as lib_auth from "../lib/auth.js";
 import type * as lib_captures from "../lib/captures.js";
 import type * as lib_inspirations from "../lib/inspirations.js";
-import type * as lib_notes from "../lib/notes.js";
+import type * as lib_insights from "../lib/insights.js";
+import type * as lib_media from "../lib/media.js";
 import type * as lib_workspaces from "../lib/workspaces.js";
 import type * as media from "../media.js";
-import type * as notes from "../notes.js";
 import type * as workspaces from "../workspaces.js";
 
 import type {
@@ -33,10 +33,10 @@ declare const fullApi: ApiFromModules<{
   "lib/auth": typeof lib_auth;
   "lib/captures": typeof lib_captures;
   "lib/inspirations": typeof lib_inspirations;
-  "lib/notes": typeof lib_notes;
+  "lib/insights": typeof lib_insights;
+  "lib/media": typeof lib_media;
   "lib/workspaces": typeof lib_workspaces;
   media: typeof media;
-  notes: typeof notes;
   workspaces: typeof workspaces;
 }>;
 

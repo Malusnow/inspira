@@ -2,7 +2,8 @@ import {
   CAPTURE_ERROR_CODES,
   type CaptureErrorCode,
   type CaptureRequestInput,
-  type CaptureResult
+  type CaptureResult,
+  type UpdateInspirationInput
 } from "@inspira/contracts"
 import { ConvexHttpClient } from "convex/browser"
 import type { FunctionReference } from "convex/server"
@@ -12,8 +13,9 @@ import { getConvexToken } from "~/api/auth"
 import { readExtensionConfig } from "~/lib/config"
 import type { CaptureOutcome } from "~/lib/messages"
 
-type CaptureMutationArgs = {
-  [Key in keyof CaptureRequestInput]: CaptureRequestInput[Key]
+// Convex 参数要求可索引对象；从共享类型推导，避免手写重复字段。
+type MutationArgs<T> = {
+  [Key in keyof T]: T[Key]
 }
 
 let convexClient: ConvexHttpClient | undefined
@@ -27,7 +29,7 @@ function getConvexClient() {
 const captureMutation = "captures:capture" as unknown as FunctionReference<
   "mutation",
   "public",
-  CaptureMutationArgs,
+  MutationArgs<CaptureRequestInput>,
   CaptureResult
 >
 
@@ -35,15 +37,15 @@ const managedCaptureAction =
   "captures:captureManaged" as unknown as FunctionReference<
     "action",
     "public",
-    CaptureMutationArgs,
+    MutationArgs<CaptureRequestInput>,
     CaptureResult
   >
 
 const updateDetailsMutation =
-  "captures:updateDetails" as unknown as FunctionReference<
+  "inspirations:update" as unknown as FunctionReference<
     "mutation",
     "public",
-    { id: string; tags?: string[]; note?: string },
+    MutationArgs<UpdateInspirationInput>,
     string
   >
 
@@ -137,7 +139,7 @@ export async function updateCaptureDetails(
     await client.mutation(updateDetailsMutation, {
       id: inspirationId,
       tags,
-      note
+      notes: note
     })
 
     return true

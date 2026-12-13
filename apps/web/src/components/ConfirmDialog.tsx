@@ -19,13 +19,7 @@ const CONFIRM_PILL_CLASS: Record<"danger" | "primary", string> = {
     "bg-brand text-white hover:bg-brand-hover focus-visible:ring-brand/30"
 }
 
-/**
- * Centered, single-column confirm dialog with a full-width pill button and a
- * plain text cancel underneath — modeled after the mymind "Delete this space?"
- * pattern, but kept compact for our neutral palette and zoned inside the shared
- * AppDialog chrome (border, radius, ESC, overlay dismiss) so the surface still
- * matches every other dialog in the app.
- */
+
 export function ConfirmDialog({
   cancelText = "取消",
   confirmText = "确认",

@@ -1,11 +1,7 @@
 import { defineSchema, defineTable } from "convex/server"
 import { v } from "convex/values"
 
-/**
- * All content kinds share one table so the Web app can list them together.
- * Capture only writes page / image / quote; note comes from the Web editor and
- * video is reserved for the media change.
- */
+// 五种内容共用一张表，便于统一查询；插件只创建网页、图片和引用。
 const inspirationType = v.union(
   v.literal("page"),
   v.literal("image"),
@@ -44,7 +40,6 @@ export default defineSchema({
     content: v.string(),
     notes: v.optional(v.string()),
     tags: v.array(v.string()),
-    // Capture-only fields, absent on notes. Rendering uses managed media.
     sourceUrl: v.optional(v.string()),
     primaryAssetId: v.optional(v.id("mediaAssets")),
     pageSnapshotId: v.optional(v.id("pageSnapshots")),
@@ -85,13 +80,7 @@ export default defineSchema({
   })
     .index("by_owner_inspiration", ["ownerId", "inspirationId"])
     .index("by_owner_createdAt", ["ownerId", "createdAt"]),
-  /**
-   * Result of a capture request id, so a transport retry returns the same
-   * content instead of writing twice. Convex indexes are not unique: the
-   * mutation reads this index first and relies on serializable transaction
-   * retries to keep (ownerId, clientRequestId) to a single row (T02).
-   * Only succeeded attempts are stored, so failures stay retryable.
-   */
+  // 仅记录成功的采集；先读后写配合事务重试，保证同一 owner、请求 ID 不重复创建。
   captureAttempts: defineTable({
     ownerId: v.string(),
     clientRequestId: v.string(),
@@ -109,15 +98,7 @@ export default defineSchema({
   })
     .index("by_owner_createdAt", ["ownerId", "createdAt"])
     .index("by_owner_nameKey", ["ownerId", "nameKey"]),
-  /**
-   * Join table for the 0..N workspaces an inspiration belongs to. Persisting a
-   * single `inspirations.workspaceId` was replaced by this table so one item can
-   * live in several workspaces without duplicating content. `ownerId` is
-   * denormalized here so every read can carry the owner prefix and never has to
-   * resolve ownership through `inspirations`. Convex indexes are not unique: the
-   * helpers read before writing and rely on serializable transaction retries to
-   * keep (ownerId, inspirationId, workspaceId) to a single row.
-   */
+  // 多工作区归属表；owner 用于隔离查询，先读后写配合事务重试避免重复关系。
   workspaceMemberships: defineTable({
     ownerId: v.string(),
     inspirationId: v.id("inspirations"),

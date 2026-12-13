@@ -71,7 +71,7 @@ export function useCaptureDetails(inspirationId: string) {
       const saved = await updateCaptureDetails(
         inspirationId,
         nextTags,
-        nextNote || undefined
+        nextNote
       )
       setDetailsFailed(!saved)
       return saved

@@ -1,12 +1,10 @@
-import type { FunctionReference } from "convex/server"
 import { ConvexError, v } from "convex/values"
 
-import {
-  isCaptureKind,
-  MEDIA_IMAGE_MAX_BYTES,
-  MediaValidationError,
-  validateMediaUploadIntent
+import type {
+  CaptureRequest,
+  CaptureResult
 } from "../packages/contracts/src/index"
+import { internal } from "./_generated/api"
 import type { Id } from "./_generated/dataModel"
 import {
   action,
@@ -14,272 +12,211 @@ import {
   internalQuery,
   mutation
 } from "./_generated/server"
+import type { MutationCtx, QueryCtx } from "./_generated/server"
 import { requireOwner } from "./lib/auth"
+import { captureArgs, cleanCapture, hashCapturePayload } from "./lib/captures"
 import {
-  buildCaptureColumns,
-  buildCapturePayload,
-  captureArgs,
-  cleanCapture,
-  cleanCaptureDetails,
-  hashCapturePayload,
-  resolveCaptureWorkspaceIds
-} from "./lib/captures"
+  createAvailableMediaAsset,
+  validateMediaUploadIntent
+} from "./lib/media"
 import {
-  ensureWorkspaceMemberships,
+  resolveOwnedWorkspaceIds,
+  syncWorkspaceMemberships,
   touchWorkspaces
 } from "./lib/workspaces"
-import { createAvailableMediaAsset } from "./media"
 
-const getCaptureAttemptResultRef =
-  "captures:getCaptureAttemptResult" as unknown as FunctionReference<
-    "query",
-    "internal",
-    { ownerId: string; clientRequestId: string },
-    {
-      payloadHash: string
-      inspirationId: Id<"inspirations">
-    } | null
-  >
-
-const createManagedCaptureRef =
-  "captures:createManagedCapture" as unknown as FunctionReference<
-    "mutation",
-    "internal",
-    {
-      clientRequestId: string
-      kind: string
-      sourceUrl?: string
-      pageTitle?: string
-      description?: string
-      selectedText?: string
-      imageUrl?: string
-      snapshotHtml?: string
-      note?: string
-      workspaceIds?: string[]
-      workspaceId?: string
-      tags?: string[]
-      capturedAt?: number
-      ownerId: string
-      payloadHash: string
-      storageId: Id<"_storage">
-      storedMimeType: string
-      storedByteSize: number
-    },
-    { inspirationId: Id<"inspirations">; created: boolean }
-  >
-
-function sourceUnavailable(message: string) {
-  return new ConvexError({
-    code: "SOURCE_UNAVAILABLE",
-    message
-  })
+const storedMediaArgs = {
+  storageId: v.id("_storage"),
+  mimeType: v.string(),
+  byteSize: v.number()
 }
 
-function validateManagedCaptureMedia(
-  input: Parameters<typeof validateMediaUploadIntent>[0]
-) {
-  try {
-    validateMediaUploadIntent(input)
-  } catch (error) {
-    if (error instanceof MediaValidationError) {
-      throw sourceUnavailable(error.message)
-    }
-
-    throw error
-  }
+type StoredMedia = {
+  storageId: Id<"_storage">
+  mimeType: string
+  byteSize: number
 }
 
-/**
- * Saves one capture (page / quote / image) for the signed-in owner.
- *
- * Idempotency: a retried request id with the same payload returns the recorded
- * content with `created: false`; the same id with a different payload is a
- * client bug and returns `REQUEST_CONFLICT`. A deliberate second capture is a
- * new request id and therefore always writes new content — captures are never
- * deduplicated by URL, image address or text.
- */
-export const capture = mutation({
-  args: captureArgs,
-  handler: async (ctx, args) => {
-    const ownerId = await requireOwner(ctx)
-    const request = cleanCapture(args)
-
-    if (request.kind !== "quote") {
-      throw sourceUnavailable(
-        "Page and image captures require the managed capture endpoint."
-      )
-    }
-
-    const payloadHash = await hashCapturePayload(buildCapturePayload(request))
-    const existingAttempt = await ctx.db
-      .query("captureAttempts")
-      .withIndex("by_owner_clientRequestId", (q) =>
-        q.eq("ownerId", ownerId).eq("clientRequestId", request.clientRequestId)
-      )
-      .first()
-
-    if (existingAttempt) {
-      if (existingAttempt.payloadHash !== payloadHash) {
-        throw new ConvexError({
-          code: "REQUEST_CONFLICT",
-          message: "This request id was already used for different content."
-        })
-      }
-
-      return {
-        inspirationId: existingAttempt.inspirationId,
-        created: false
-      }
-    }
-
-    const workspaceIds = await resolveCaptureWorkspaceIds(
-      ctx,
-      ownerId,
-      request.workspaceIds
+async function findCaptureResult(
+  ctx: QueryCtx | MutationCtx,
+  ownerId: string,
+  clientRequestId: string,
+  payloadHash: string
+): Promise<CaptureResult | null> {
+  const existing = await ctx.db
+    .query("captureAttempts")
+    .withIndex("by_owner_clientRequestId", (q) =>
+      q.eq("ownerId", ownerId).eq("clientRequestId", clientRequestId)
     )
-    const columns = buildCaptureColumns(request)
-    const now = Date.now()
-    const inspirationId = await ctx.db.insert("inspirations", {
-      ownerId,
-      type: request.kind,
-      title: columns.title,
-      content: columns.content,
-      notes: request.note,
-      tags: request.tags,
-      sourceUrl: columns.sourceUrl,
-      selectedText: columns.selectedText,
-      capturedAt: request.capturedAt ?? now,
-      createdAt: now,
-      updatedAt: now
+    .first()
+  if (!existing) return null
+  if (existing.payloadHash !== payloadHash)
+    throw new ConvexError({
+      code: "REQUEST_CONFLICT",
+      message: "This request id was already used for different content."
     })
+  return { inspirationId: existing.inspirationId, created: false }
+}
 
-    // Written in the same transaction as the content. A concurrent retry of the
-    // same id is caught by Convex' serializable retry, which then reads this row
-    // and returns the same content instead of inserting a second one (T02). The
-    // early return above means a retry never inserts a second membership either.
-    await ensureWorkspaceMemberships(ctx, ownerId, inspirationId, workspaceIds)
-
-    await ctx.db.insert("captureAttempts", {
+// 三种采集共用一次事务：检查重试、写内容、归属和请求结果。
+async function saveCapture(
+  ctx: MutationCtx,
+  ownerId: string,
+  request: CaptureRequest,
+  payloadHash: string,
+  stored?: StoredMedia
+): Promise<CaptureResult> {
+  const existing = await findCaptureResult(
+    ctx,
+    ownerId,
+    request.clientRequestId,
+    payloadHash
+  )
+  if (existing) return existing
+  const workspaceIds = await resolveOwnedWorkspaceIds(
+    ctx,
+    ownerId,
+    request.workspaceIds
+  )
+  const now = Date.now()
+  const assetId = stored
+    ? await createAvailableMediaAsset(ctx, {
+        ownerId,
+        ...stored,
+        kind: request.kind === "page" ? "pageHtml" : "image",
+        usage: request.kind === "page" ? "pageSnapshotHtml" : "captureImage",
+        sourceUrl:
+          request.kind === "page" ? request.sourceUrl : request.imageUrl,
+        now
+      })
+    : undefined
+  const inspirationId = await ctx.db.insert("inspirations", {
+    ownerId,
+    type: request.kind,
+    title:
+      request.pageTitle ??
+      (request.kind === "image" ? request.imageUrl : request.sourceUrl) ??
+      "",
+    content:
+      request.kind === "quote"
+        ? request.selectedText!
+        : request.kind === "image"
+          ? request.imageUrl!
+          : request.description ?? request.sourceUrl!,
+    notes: request.note,
+    tags: request.tags,
+    sourceUrl: request.sourceUrl,
+    selectedText: request.kind === "quote" ? request.selectedText : undefined,
+    primaryAssetId: request.kind === "image" ? assetId : undefined,
+    mediaStatus: stored ? "available" : undefined,
+    capturedAt: request.capturedAt ?? now,
+    createdAt: now,
+    updatedAt: now
+  })
+  await syncWorkspaceMemberships(ctx, ownerId, inspirationId, workspaceIds)
+  if (request.kind === "page" && assetId) {
+    const snapshotId = await ctx.db.insert("pageSnapshots", {
       ownerId,
-      clientRequestId: request.clientRequestId,
-      payloadHash,
-      status: "succeeded",
       inspirationId,
+      htmlAssetId: assetId,
+      originalUrl: request.sourceUrl!,
+      capturedAt: request.capturedAt ?? now,
       createdAt: now
     })
+    await ctx.db.patch(inspirationId, { pageSnapshotId: snapshotId })
+  }
+  await ctx.db.insert("captureAttempts", {
+    ownerId,
+    clientRequestId: request.clientRequestId,
+    payloadHash,
+    status: "succeeded",
+    inspirationId,
+    createdAt: now
+  })
+  await touchWorkspaces(ctx, workspaceIds)
+  return { inspirationId, created: true }
+}
 
-    await touchWorkspaces(ctx, workspaceIds)
-
-    return { inspirationId, created: true }
+export const capture = mutation({
+  args: captureArgs,
+  handler: async (ctx, args): Promise<CaptureResult> => {
+    const ownerId = await requireOwner(ctx)
+    const request = cleanCapture(args)
+    if (request.kind !== "quote")
+      throw new ConvexError({
+        code: "SOURCE_UNAVAILABLE",
+        message: "Page and image captures require the managed capture endpoint."
+      })
+    return saveCapture(ctx, ownerId, request, await hashCapturePayload(request))
   }
 })
 
 export const captureManaged = action({
   args: captureArgs,
-  handler: async (ctx, args) => {
+  handler: async (ctx, args): Promise<CaptureResult> => {
     const ownerId = await requireOwner(ctx)
     const request = cleanCapture(args)
-
-    if (request.kind !== "page" && request.kind !== "image") {
+    if (request.kind === "quote")
       throw new ConvexError({
         code: "INVALID_INPUT",
         message: "Managed capture supports page and image only."
       })
-    }
+    const payloadHash = await hashCapturePayload(request)
+    const existing = await ctx.runQuery(
+      internal.captures.getCaptureAttemptResult,
+      {
+        ownerId,
+        clientRequestId: request.clientRequestId,
+        payloadHash
+      }
+    )
+    if (existing) return existing
 
-    const payloadHash = await hashCapturePayload(buildCapturePayload(request))
-    const existing = await ctx.runQuery(getCaptureAttemptResultRef, {
-      ownerId,
-      clientRequestId: request.clientRequestId
-    })
-
-    if (existing) {
-      if (existing.payloadHash !== payloadHash) {
+    let blob: Blob
+    if (request.kind === "page") {
+      if (!request.snapshotHtml)
         throw new ConvexError({
-          code: "REQUEST_CONFLICT",
-          message: "This request id was already used for different content."
+          code: "SOURCE_UNAVAILABLE",
+          message: "Page snapshot is not available."
+        })
+      blob = new Blob([request.snapshotHtml], { type: "text/html" })
+    } else {
+      let response: Response
+      try {
+        response = await fetch(request.imageUrl!)
+      } catch {
+        throw new ConvexError({
+          code: "SOURCE_UNAVAILABLE",
+          message: "Image could not be fetched."
         })
       }
-
-      return {
-        inspirationId: existing.inspirationId,
-        created: false
-      }
+      if (!response.ok)
+        throw new ConvexError({
+          code: "SOURCE_UNAVAILABLE",
+          message: "Image could not be fetched."
+        })
+      blob = await response.blob()
     }
-
-    let stored: {
-      storageId: Id<"_storage">
-      mimeType: string
-      byteSize: number
-    }
-
-    if (request.kind === "page") {
-      if (!request.snapshotHtml) {
-        throw sourceUnavailable("Page snapshot is not available.")
-      }
-
-      const byteSize = new TextEncoder().encode(request.snapshotHtml).byteLength
-
-      validateManagedCaptureMedia({
-        kind: "pageHtml",
-        usage: "pageSnapshotHtml",
-        mimeType: "text/html",
-        byteSize,
-        sourceUrl: request.sourceUrl
-      })
-
-      const blob = new Blob([request.snapshotHtml], { type: "text/html" })
-      stored = {
-        storageId: await ctx.storage.store(blob),
-        mimeType: "text/html",
-        byteSize
-      }
-    } else {
-      if (!request.imageUrl) {
-        throw sourceUnavailable("Image URL is not available.")
-      }
-
-      let response: Response
-
-      try {
-        response = await fetch(request.imageUrl)
-      } catch {
-        throw sourceUnavailable("Image could not be fetched.")
-      }
-
-      if (!response.ok) {
-        throw sourceUnavailable("Image could not be fetched.")
-      }
-
-      const mimeType = response.headers.get("content-type")?.split(";")[0] ?? ""
-      const blob = await response.blob()
-
-      validateManagedCaptureMedia({
-        kind: "image",
-        usage: "captureImage",
-        mimeType,
-        byteSize: blob.size,
-        sourceUrl: request.imageUrl
-      })
-
-      if (blob.size > MEDIA_IMAGE_MAX_BYTES) {
-        throw sourceUnavailable("Image is too large.")
-      }
-
-      stored = {
-        storageId: await ctx.storage.store(blob),
+    const mimeType = blob.type.split(";")[0]
+    validateMediaUploadIntent(
+      {
+        kind: request.kind === "page" ? "pageHtml" : "image",
+        usage: request.kind === "page" ? "pageSnapshotHtml" : "captureImage",
         mimeType,
         byteSize: blob.size
-      }
+      },
+      "SOURCE_UNAVAILABLE"
+    )
+    const stored = {
+      storageId: await ctx.storage.store(blob),
+      mimeType,
+      byteSize: blob.size
     }
-
-    return await ctx.runMutation(createManagedCaptureRef, {
-      ...args,
+    return ctx.runMutation(internal.captures.createManagedCapture, {
       ownerId,
+      request: { ...request, kind: request.kind },
       payloadHash,
-      storageId: stored.storageId,
-      storedMimeType: stored.mimeType,
-      storedByteSize: stored.byteSize
+      stored
     })
   }
 })
@@ -287,161 +224,25 @@ export const captureManaged = action({
 export const getCaptureAttemptResult = internalQuery({
   args: {
     ownerId: v.string(),
-    clientRequestId: v.string()
+    clientRequestId: v.string(),
+    payloadHash: v.string()
   },
-  handler: async (ctx, args) => {
-    return await ctx.db
-      .query("captureAttempts")
-      .withIndex("by_owner_clientRequestId", (q) =>
-        q
-          .eq("ownerId", args.ownerId)
-          .eq("clientRequestId", args.clientRequestId)
-      )
-      .first()
-  }
+  handler: (ctx, args): Promise<CaptureResult | null> =>
+    findCaptureResult(ctx, args.ownerId, args.clientRequestId, args.payloadHash)
 })
 
 export const createManagedCapture = internalMutation({
   args: {
-    ...captureArgs,
     ownerId: v.string(),
+    request: v.object({
+      ...captureArgs,
+      kind: v.union(v.literal("page"), v.literal("image")),
+      tags: v.array(v.string()),
+      workspaceIds: v.array(v.string())
+    }),
     payloadHash: v.string(),
-    storageId: v.id("_storage"),
-    storedMimeType: v.string(),
-    storedByteSize: v.number()
+    stored: v.object(storedMediaArgs)
   },
-  handler: async (ctx, args) => {
-    const request = cleanCapture(args)
-    const existingAttempt = await ctx.db
-      .query("captureAttempts")
-      .withIndex("by_owner_clientRequestId", (q) =>
-        q
-          .eq("ownerId", args.ownerId)
-          .eq("clientRequestId", request.clientRequestId)
-      )
-      .first()
-
-    if (existingAttempt) {
-      if (existingAttempt.payloadHash !== args.payloadHash) {
-        throw new ConvexError({
-          code: "REQUEST_CONFLICT",
-          message: "This request id was already used for different content."
-        })
-      }
-
-      return {
-        inspirationId: existingAttempt.inspirationId,
-        created: false
-      }
-    }
-
-    const workspaceIds = await resolveCaptureWorkspaceIds(
-      ctx,
-      args.ownerId,
-      request.workspaceIds
-    )
-    const columns = buildCaptureColumns(request)
-    const now = Date.now()
-    const assetId = await createAvailableMediaAsset(ctx, {
-      ownerId: args.ownerId,
-      storageId: args.storageId,
-      kind: request.kind === "page" ? "pageHtml" : "image",
-      usage: request.kind === "page" ? "pageSnapshotHtml" : "captureImage",
-      mimeType: args.storedMimeType,
-      byteSize: args.storedByteSize,
-      sourceUrl: request.kind === "page" ? request.sourceUrl : request.imageUrl,
-      now
-    })
-    const inspirationId = await ctx.db.insert("inspirations", {
-      ownerId: args.ownerId,
-      type: request.kind,
-      title: columns.title,
-      content: columns.content,
-      notes: request.note,
-      tags: request.tags,
-      sourceUrl: columns.sourceUrl,
-      primaryAssetId: request.kind === "image" ? assetId : undefined,
-      mediaStatus: "available",
-      selectedText: columns.selectedText,
-      capturedAt: request.capturedAt ?? now,
-      createdAt: now,
-      updatedAt: now
-    })
-
-    await ensureWorkspaceMemberships(
-      ctx,
-      args.ownerId,
-      inspirationId,
-      workspaceIds
-    )
-
-    if (request.kind === "page") {
-      const snapshotId = await ctx.db.insert("pageSnapshots", {
-        ownerId: args.ownerId,
-        inspirationId,
-        htmlAssetId: assetId,
-        originalUrl: request.sourceUrl ?? "",
-        capturedAt: request.capturedAt ?? now,
-        createdAt: now
-      })
-
-      await ctx.db.patch(inspirationId, {
-        pageSnapshotId: snapshotId
-      })
-    }
-
-    await ctx.db.insert("captureAttempts", {
-      ownerId: args.ownerId,
-      clientRequestId: request.clientRequestId,
-      payloadHash: args.payloadHash,
-      status: "succeeded",
-      inspirationId,
-      createdAt: now
-    })
-
-    await touchWorkspaces(ctx, workspaceIds)
-
-    return { inspirationId, created: true }
-  }
-})
-
-/**
- * Applies the popup's tags / remark edit to a captured item. Only capture kinds
- * are editable here; notes keep using `notes.update`, which also owns title,
- * content and workspace. `undefined` fields stay unchanged.
- */
-export const updateDetails = mutation({
-  args: {
-    id: v.id("inspirations"),
-    tags: v.optional(v.array(v.string())),
-    note: v.optional(v.string())
-  },
-  handler: async (ctx, args) => {
-    const ownerId = await requireOwner(ctx)
-    const existing = await ctx.db.get(args.id)
-
-    if (!existing || existing.ownerId !== ownerId) {
-      throw new ConvexError({
-        code: "NOT_FOUND",
-        message: "Capture is not available."
-      })
-    }
-
-    if (!isCaptureKind(existing.type)) {
-      throw new ConvexError({
-        code: "INVALID_INPUT",
-        message: "Only captures can be updated here."
-      })
-    }
-
-    const details = cleanCaptureDetails(args)
-
-    await ctx.db.patch(args.id, {
-      ...(details.tags === undefined ? {} : { tags: details.tags }),
-      ...(details.notes === undefined ? {} : { notes: details.notes }),
-      updatedAt: Date.now()
-    })
-
-    return args.id
-  }
+  handler: (ctx, args): Promise<CaptureResult> =>
+    saveCapture(ctx, args.ownerId, args.request, args.payloadHash, args.stored)
 })

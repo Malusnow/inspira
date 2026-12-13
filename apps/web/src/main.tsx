@@ -1,3 +1,5 @@
+import "tdesign-react/es/_util/react-19-adapter"
+
 import { ClerkProvider, useAuth } from "@clerk/react"
 import { ConvexReactClient } from "convex/react"
 import { ConvexProviderWithClerk } from "convex/react-clerk"
@@ -38,9 +40,10 @@ const app = (() => {
           Configuration required
         </h1>
         <p className="text-ink-muted">
-          Set <code className="text-ink-strong">VITE_CLERK_PUBLISHABLE_KEY</code> and{" "}
-          <code className="text-ink-strong">VITE_CONVEX_URL</code> before opening
-          the private collection.
+          Set{" "}
+          <code className="text-ink-strong">VITE_CLERK_PUBLISHABLE_KEY</code>{" "}
+          and <code className="text-ink-strong">VITE_CONVEX_URL</code> before
+          opening the private collection.
         </p>
       </section>
     </main>

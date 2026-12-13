@@ -1,7 +1,5 @@
 import {
   INSIGHTS_WEEK_START_DAY,
-  getInsightsWeekStartDateKey,
-  shiftInsightsDateKey,
   type InsightDayCount
 } from "@inspira/contracts"
 import type { EChartsOption } from "echarts"
@@ -13,9 +11,7 @@ import {
 } from "echarts/components"
 import { use as registerEChartsModules } from "echarts/core"
 
-// Series and components are registered next to the option builder they serve, so
-// EChart only has to provide the renderer.
-// Aliased import: eslint-plugin-react-hooks would otherwise read `use` as a hook.
+// 就近注册图表模块；use 使用别名，避免被 lint 误判为 React hook。
 registerEChartsModules([
   CalendarComponent,
   HeatmapChart,
@@ -23,29 +19,13 @@ registerEChartsModules([
   VisualMapComponent
 ])
 
-/**
- * Matches the Insights prototype: 14px squares in 17px slots, the 3px gutter
- * coming from a transparent border. Cells are square because `"auto"` width
- * stretched them into rectangles.
- */
+// 17px 格位中保留 3px 间距，避免自动宽度拉伸方格。
 const CELL_SIZE = 17
 const CELL_BORDER = 3
 const CELL_RADIUS = 3
 const CALENDAR_TOP = 24
 
-/**
- * Builds the ECharts option for the rolling 12-calendar-month heatmap.
- *
- * ECharts lays calendar days out week by week, so a window that opens mid-week
- * leaves the first column ragged. The days between the window start and the
- * Monday before it are padded with zero counts, which keeps every column a full
- * week.
- *
- * ECharts refuses to render a heatmap without a `visualMap`, so intensity goes
- * through one. It stays hidden because the panel draws its own legend from the
- * same color ramp. Hovering a day reports how much was saved, but the cell
- * itself stays flat: no highlight, no zoom.
- */
+// 起始周补齐空日期；ECharts 必须提供 visualMap，但图例由面板绘制。
 export function buildHeatmapOption(
   days: readonly InsightDayCount[],
   levels: string[],
@@ -58,12 +38,10 @@ export function buildHeatmapOption(
   return {
     tooltip: {
       trigger: "item",
-      // Keeps the bubble inside the chart, where the scroll container cannot
-      // clip it.
+      // 提示框限制在图表内，避免被滚动容器裁剪。
       confine: true,
       formatter: (params) => {
-        // Tooltip params are typed as a union of every series shape; a calendar
-        // heatmap datum is always `[date, count]`.
+        // 日历热力图的数据格式固定为 [日期, 数量]。
         const [, count] = (params as unknown as { value: [string, number] })
           .value
 
@@ -120,12 +98,17 @@ function padToWeekStart(days: readonly InsightDayCount[]): InsightDayCount[] {
 
   const padded: InsightDayCount[] = []
 
+  const date = new Date(`${first.date}T00:00:00Z`)
+  date.setUTCDate(
+    date.getUTCDate() - ((date.getUTCDay() - INSIGHTS_WEEK_START_DAY + 7) % 7)
+  )
   for (
-    let date = getInsightsWeekStartDateKey(first.date);
-    date < first.date;
-    date = shiftInsightsDateKey(date, 1)
+    let key = date.toISOString().slice(0, 10);
+    key < first.date;
+    key = date.toISOString().slice(0, 10)
   ) {
-    padded.push({ date, count: 0 })
+    padded.push({ date: key, count: 0 })
+    date.setUTCDate(date.getUTCDate() + 1)
   }
 
   return [...padded, ...days]

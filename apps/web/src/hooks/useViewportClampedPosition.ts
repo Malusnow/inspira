@@ -8,14 +8,7 @@ export interface ViewportPoint {
   y: number
 }
 
-/**
- * Keeps a measured floating layer inside the viewport, so an anchor near the
- * right/bottom edge opens the layer inwards instead of off-screen.
- *
- * The layer is re-measured whenever the anchor or `measureKey` changes; pass a
- * value that tracks the layer's height (item count, loaded list, …) because the
- * clamp needs the real size, not a hard-coded one.
- */
+// 按实际尺寸将弹层限制在视口内；内容尺寸变化时需更新 measureKey。
 export function useViewportClampedPosition<T extends HTMLElement>(
   anchor: ViewportPoint,
   layerRef: RefObject<T | null>,

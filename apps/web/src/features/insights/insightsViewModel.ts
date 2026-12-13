@@ -19,11 +19,7 @@ const INSPIRATION_TYPE_LABELS: Record<InspirationType, string> = {
   video: "视频"
 }
 
-/**
- * Heatmap intensity is one color: the middle step of the primary scale at four
- * opacities. Both themes therefore mark the data the same way instead of
- * swapping in a second ramp.
- */
+// 热力图用同一主色的四档透明度表达数量。
 const HEATMAP_BASE_SCALE_INDEX = 5
 const HEATMAP_LEVEL_OPACITIES = [0.32, 0.52, 0.74, 1] as const
 
@@ -62,11 +58,7 @@ export interface InsightsViewModelOptions {
   resolvedThemeMode: ResolvedThemeMode
 }
 
-/**
- * Heatmap colors come from the shared scale so charts follow the user's primary
- * color instead of a hardcoded ramp. Only the first step is theme dependent: it
- * is the empty surface, which has to match the card behind it.
- */
+// 空值色匹配卡片背景，其余档位跟随主色。
 export function buildHeatmapLevels(
   colorScale: readonly string[],
   resolvedThemeMode: ResolvedThemeMode

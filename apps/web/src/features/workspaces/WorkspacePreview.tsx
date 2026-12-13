@@ -5,9 +5,9 @@ import type {
 import { useState } from "react"
 import { PlayCircleIcon } from "tdesign-icons-react"
 
-import { NoteCompactPreview } from "../all/NotePreview"
-import { buildNotePreview } from "../all/notePreview"
-import { PageSnapshotFrame } from "../all/PageSnapshotFrame"
+import { buildInspirationPreview } from "../inspirations/preview/buildInspirationPreview"
+import { InspirationPreview } from "../inspirations/preview/InspirationPreview"
+import { PageSnapshotFrame } from "../inspirations/preview/PageSnapshotFrame"
 
 export interface WorkspacePreviewProps {
   name: string
@@ -32,11 +32,7 @@ interface CardPose {
   fanned: CardOffset
 }
 
-/**
- * Index 0 is the newest card and stays in front. Values are hand-tuned so the
- * stack sits inside the tile while the fan just barely escapes it, matching the
- * read of a physical pile of notes being spread out.
- */
+// 最新卡片置于最前；位置参数控制堆叠和展开效果。
 const CARD_POSES: CardPose[] = [
   { stacked: { x: 0, y: 0, rotate: -2 }, fanned: { x: 0, y: -20, rotate: -5 } },
   {
@@ -58,13 +54,7 @@ function getPreviewCardClass(item: WorkspacePreviewItem) {
   return "h-[78%] w-[62%]"
 }
 
-/**
- * Front card rendering is driven by the item itself: managed image URL → image,
- * `type === "video"` → play placeholder, otherwise text.
- *
- * The text branch reuses the note preview parser so raw markdown markers never
- * leak into the thumbnail, and renders it with the compact block scale.
- */
+// 预览优先显示受管图片；文本复用共用预览解析器。
 function CardFace({
   item,
   name
@@ -100,19 +90,14 @@ function CardFace({
     )
   }
 
-  const preview = buildNotePreview({
+  const preview = buildInspirationPreview({
     content: item.text ?? "",
     title: item.title
   })
 
-  return <NoteCompactPreview preview={preview} />
+  return <InspirationPreview content={preview} variant="compact" />
 }
 
-/**
- * Stacked preview that fans out on hover. A single tile therefore shows what is
- * actually inside a workspace instead of only the most recent card, and an empty
- * workspace reuses the create-circle visual language to say "Empty Space".
- */
 export function WorkspacePreview({
   name,
   itemCount,

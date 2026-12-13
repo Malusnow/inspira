@@ -9,10 +9,7 @@ import { buildInsightsViewModel } from "./insightsViewModel"
 import { TopTagsList } from "./TopTagsList"
 import { useInsightsSummary } from "./useInsightsSummary"
 
-/**
- * Signed-in Insights surface. Every figure is derived from the owner's current
- * inspiration rows, so the numbers match what the All surface lists.
- */
+
 export function InsightsPage() {
   const { summary, isLoading, isAuthenticated } = useInsightsSummary()
   const { colorScale, resolvedThemeMode } = useThemePreferences()
@@ -27,9 +24,11 @@ export function InsightsPage() {
   return (
     <StandalonePage title="Insights" subtitle="看看你的灵感空间在如何生长。">
       <div className="grid gap-4">
-        {!isAuthenticated ? (
+        {isLoading ? (
+          <InsightsLoadingState />
+        ) : !isAuthenticated ? (
           <InsightsNotice text="登录后即可查看你的灵感统计。" />
-        ) : isLoading || !viewModel ? (
+        ) : !viewModel ? (
           <InsightsLoadingState />
         ) : viewModel.hasContent ? (
           <>

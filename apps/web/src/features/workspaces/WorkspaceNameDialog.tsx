@@ -27,11 +27,6 @@ export interface WorkspaceNameDialogProps {
 
 const INPUT_ID = "workspace-name"
 
-/**
- * Centered single-column dialog shared by the two workspace-name flows (create
- * and rename). They differ only in copy, so they share one field, one
- * validation source and one layout instead of two drifting implementations.
- */
 export function WorkspaceNameDialog({
   visible,
   isLoading = false,
@@ -61,11 +56,7 @@ interface WorkspaceNameFormProps
   onCancel: () => void
 }
 
-/**
- * The body is a child of the Dialog on purpose: the shared dialog uses
- * `destroyOnClose`, which unmounts its children after the exit animation, so the
- * draft is discarded on close and re-seeded from whichever surface opened it.
- */
+// 弹窗关闭动画后卸载表单，重新打开时使用新的初始值。
 function WorkspaceNameForm({
   visible,
   title,

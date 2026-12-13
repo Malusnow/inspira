@@ -6,11 +6,7 @@ import { buildEChartsTheme } from "../../lib/theme/echartsTheme"
 import { useThemePreferences } from "../preferences/themePreferencesContext"
 import { buildHeatmapOption } from "./heatmapOption"
 
-/**
- * 53 weeks of 17px cells is the widest grid the window can produce (901px, plus
- * a hair of slack). The class stays literal so Tailwind can see it; the wrapper
- * scrolls below this width.
- */
+// 最多 53 周，每格 17px；保留字面量类名供 Tailwind 扫描，窄屏横向滚动。
 const HEATMAP_WIDTH_CLASS = "min-w-[904px]"
 const HEATMAP_HEIGHT = 148
 
@@ -21,11 +17,6 @@ export interface ActivityHeatmapProps {
   maxCount: number
 }
 
-/**
- * One column per week, one square per day, tinted by how much was saved that
- * day. The panel owns the legend; the chart itself is a bare, non-interactive
- * grid.
- */
 export function ActivityHeatmap({
   days,
   levels,

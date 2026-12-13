@@ -22,16 +22,7 @@ export interface WorkspacePickerPopoverProps {
   onClose: () => void
 }
 
-/**
- * Multi-select workspace manager anchored to its trigger instead of a modal.
- * Existing memberships start checked, so choosing a workspace can never silently
- * drop the note out of another one — the picker always submits the whole set.
- *
- * Portaled to `document.body` for the same reason as `ContextMenu`: detail
- * layers animate with a transform, which would re-anchor `position: fixed`.
- * The `z-[1600]` keeps it above the tdesign Drawer (`z-index: 1500`) that hosts
- * the note detail.
- */
+// 提交完整勾选集合；挂载到 body 避开 transform，层级高于详情 Drawer。
 export function WorkspacePickerPopover({
   anchor,
   workspaces,

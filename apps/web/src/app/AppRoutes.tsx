@@ -1,36 +1,37 @@
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom"
-import { AppShell } from "./AppShell"
 import { lazy, Suspense } from "react"
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom"
+
 import { ThemePreferencesProvider } from "../features/preferences/ThemePreferencesProvider"
+import { AppShell } from "./AppShell"
 import {
   loadAllPage,
   loadInsightsPage,
   loadSettingsPage,
-  loadWorkspacePage,
+  loadWorkspacePage
 } from "./routeLoader"
 
 const AllPage = lazy(() =>
   loadAllPage().then((module) => ({
-    default: module.AllPage,
-  })),
+    default: module.AllPage
+  }))
 )
 
 const WorkspacePage = lazy(() =>
   loadWorkspacePage().then((module) => ({
-    default: module.WorkspacePage,
-  })),
+    default: module.WorkspacePage
+  }))
 )
 
 const InsightsPage = lazy(() =>
   loadInsightsPage().then((module) => ({
-    default: module.InsightsPage,
-  })),
+    default: module.InsightsPage
+  }))
 )
 
 const SettingsPage = lazy(() =>
   loadSettingsPage().then((module) => ({
-    default: module.SettingsPage,
-  })),
+    default: module.SettingsPage
+  }))
 )
 
 const basename = import.meta.env.BASE_URL.replace(/\/$/, "")
@@ -46,8 +47,7 @@ export function AppRoutes() {
             <ThemePreferencesProvider>
               <AppShell />
             </ThemePreferencesProvider>
-          }
-        >
+          }>
           <Route
             path="/all"
             element={

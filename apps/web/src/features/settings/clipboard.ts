@@ -4,7 +4,7 @@ export async function copyTextToClipboard(text: string) {
       await navigator.clipboard.writeText(text)
       return true
     } catch {
-      // Fall back below for browsers or permission states that reject Clipboard API.
+      // Clipboard API 被拒绝时尝试旧版复制方式。
     }
   }
 

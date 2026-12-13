@@ -16,15 +16,18 @@ import {
   SettingIcon,
   SunnyIcon
 } from "tdesign-icons-react"
-import { loadInsightsPage } from "./routeLoader"
+
 import { SearchField } from "../components/SearchField"
 import { useThemePreferences } from "../features/preferences/themePreferencesContext"
 import { useReplayEntryAnimation } from "../hooks/useReplayEntryAnimation"
+import { loadInsightsPage } from "./routeLoader"
 
 const InspirationOverlay = lazy(() =>
-  import("../features/notes/InspirationOverlay").then((module) => ({
-    default: module.InspirationOverlay
-  }))
+  import("../features/inspirations/composer/InspirationOverlay").then(
+    (module) => ({
+      default: module.InspirationOverlay
+    })
+  )
 )
 
 export interface AppShellOutletContext {
@@ -77,7 +80,7 @@ function RailLink({
   to,
   active,
   onMouseEnter,
-  onFocus,
+  onFocus
 }: RailLinkProps) {
   return (
     <NavLink
@@ -87,8 +90,7 @@ function RailLink({
       aria-current={active ? "page" : undefined}
       onMouseEnter={onMouseEnter}
       onFocus={onFocus}
-      className="grid size-12 place-items-center rounded-xl border-0 bg-transparent text-[22px] text-ink-muted no-underline transition hover:bg-surface-hover hover:text-brand-ink-hover aria-current:bg-brand-soft aria-current:text-brand-ink"
-    >
+      className="grid size-12 place-items-center rounded-xl border-0 bg-transparent text-[22px] text-ink-muted no-underline transition hover:bg-surface-hover hover:text-brand-ink-hover aria-current:bg-brand-soft aria-current:text-brand-ink">
       {icon}
     </NavLink>
   )
@@ -193,8 +195,7 @@ export function AppShell() {
   const isInsightsPage = location.pathname.startsWith("/insights")
   const isStandalonePage = isSettingsPage || isInsightsPage
 
-  // Replays the entry animation per route without remounting the routed
-  // subtree, so previews already loaded inside a page survive navigation.
+  // 路由切换时重播动画，保留已加载的预览子树。
   useReplayEntryAnimation(
     pageTransitionRef,
     "page-transition",

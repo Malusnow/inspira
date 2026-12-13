@@ -1,16 +1,6 @@
 import { useLayoutEffect, type RefObject } from "react"
 
-/**
- * Replays a CSS entry animation on an element that stays mounted.
- *
- * Route and view switches used to replay their entry animation by remounting
- * the animated wrapper with a `key`, which also threw away everything inside it
- * (loaded previews, live snapshots, scroll position). Restarting the animation
- * keeps the same visual result without discarding the subtree.
- *
- * `stateKey` is the value that identifies one "page": replay it when the page
- * changes, exactly like the old `key` did.
- */
+// stateKey 变化时重播动画，保留子组件、快照和滚动状态。
 export function useReplayEntryAnimation(
   elementRef: RefObject<HTMLElement | null>,
   animationClassName: string,

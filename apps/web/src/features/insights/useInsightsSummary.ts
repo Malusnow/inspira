@@ -1,21 +1,12 @@
-import {
-  normalizeInsightsTimeZone,
-  type InsightsSummary
-} from "@inspira/contracts"
+import type { InsightsSummary } from "@inspira/contracts"
 import { useConvexAuth, useQuery } from "convex/react"
 
 import { api } from "../../../../../convex/_generated/api"
 
-/**
- * Reads the owner's insights aggregate. The browser's IANA time zone is sent
- * with the query so the server can resolve day, week and month boundaries the
- * same way the user experiences them.
- */
+// 查询本人统计并传入浏览器时区，使日期边界与用户一致。
 export function useInsightsSummary() {
   const { isAuthenticated, isLoading: isAuthLoading } = useConvexAuth()
-  const timeZone = normalizeInsightsTimeZone(
-    Intl.DateTimeFormat().resolvedOptions().timeZone
-  )
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
   const summary = useQuery(
     api.insights.summary,
     isAuthenticated ? { timeZone } : "skip"

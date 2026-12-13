@@ -1,8 +1,4 @@
-/**
- * Visual tokens of the popup. Values come from
- * `docs/design/prototypes/inspira-plugin.html`, which is the UI baseline for
- * the extension.
- */
+// 插件视觉变量，参考 docs/design/prototypes/inspira-plugin.html。
 export const POPUP_WIDTH = 384
 
 export const FONT_FAMILY =

@@ -1,7 +1,4 @@
-/*
- * Inspira design tokens - single source for later primary-color / theme
- * switching. Keep in sync with docs/design/tokens.md.
- */
+/* 主题变量，与 docs/design/tokens.md 保持一致。 */
 
 @theme {
   /* Surfaces */

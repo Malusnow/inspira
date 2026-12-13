@@ -24,14 +24,7 @@ export interface ContextMenuProps {
   onOpen?: (position: ViewportPoint) => void
 }
 
-/**
- * Right-click menu wrapper. Positions itself at the pointer and clamps to the
- * viewport using the menu's measured size (no hard-coded dimensions).
- *
- * The menu is portaled to `document.body` because page wrappers animate with a
- * transform, and a transformed ancestor turns `position: fixed` into a
- * containing block — which would offset the menu from the pointer.
- */
+// 挂载到 body，避免祖先的 transform 让固定定位偏离鼠标位置。
 export function ContextMenu({
   children,
   items,

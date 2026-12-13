@@ -1,4 +1,4 @@
-import { getWorkspaceNameKey, WORKSPACE_NAME_MAX_LENGTH } from "@inspira/contracts"
+import { WORKSPACE_NAME_MAX_LENGTH } from "@inspira/contracts"
 import { useMemo, useState } from "react"
 
 export interface UseWorkspaceNameFieldOptions {
@@ -19,11 +19,7 @@ export interface UseWorkspaceNameFieldResult {
   canSubmit: boolean
 }
 
-/**
- * Workspace-name draft validated with the same normalisation the server uses
- * (`getWorkspaceNameKey`), so the client-side duplicate check and the server's
- * unique index agree. Shared by the create and rename dialogs.
- */
+// 创建和重命名共用名称校验，名称比较规则与服务端一致。
 export function useWorkspaceNameField({
   initialName = "",
   existingNames,
@@ -31,17 +27,18 @@ export function useWorkspaceNameField({
 }: UseWorkspaceNameFieldOptions): UseWorkspaceNameFieldResult {
   const [name, setName] = useState(initialName)
   const trimmedName = name.trim()
-  const nameKey = getWorkspaceNameKey(name)
+  const nameKey = name.trim().toLocaleLowerCase()
   const duplicateName = useMemo(
     () =>
       existingNames.some(
-        (existingName) => getWorkspaceNameKey(existingName) === nameKey
+        (existingName) => existingName.trim().toLocaleLowerCase() === nameKey
       ),
     [existingNames, nameKey]
   )
   const isTooLong = trimmedName.length > WORKSPACE_NAME_MAX_LENGTH
   const isUnchanged =
-    currentName !== undefined && nameKey === getWorkspaceNameKey(currentName)
+    currentName !== undefined &&
+    nameKey === currentName.trim().toLocaleLowerCase()
   const fieldErrors = useMemo(() => {
     const errors: string[] = []
 

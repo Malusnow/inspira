@@ -1,10 +1,6 @@
 import type { ColorScale10 } from "./colorScale"
 import { buildSemanticTokens, type ResolvedThemeMode } from "./themeTokens"
 
-/**
- * ECharts theme object. Kept structural (no ECharts internal type import) so the
- * shape stays under our control while remaining assignable to `echarts.init`.
- */
 export interface EChartsTheme {
   color: string[]
   backgroundColor: string
@@ -29,19 +25,21 @@ interface EChartsAxisTheme {
   splitArea: { show: boolean }
 }
 
-/**
- * Tooltip is a floating layer, so it uses the inverted pair instead of the page
- * surface: dark bubble on the light theme, raised surface on the dark theme.
- */
-const LIGHT_TOOLTIP_TOKENS = { backgroundColor: "#20201e", color: "#ffffff" } as const
-const DARK_TOOLTIP_TOKENS = { backgroundColor: "#303331", color: "#eeeae3" } as const
+// 提示层使用反色配对，保持浮层文字对比度。
+const LIGHT_TOOLTIP_TOKENS = {
+  backgroundColor: "#20201e",
+  color: "#ffffff"
+} as const
+const DARK_TOOLTIP_TOKENS = {
+  backgroundColor: "#303331",
+  color: "#eeeae3"
+} as const
 
-/**
- * Builds an ECharts theme from the same source as the CSS/TDesign tokens
- * (`colorScale` + semantic neutrals), so charts retheme with the app instead of
- * hardcoding brand hex in chart options.
- */
-export function buildEChartsTheme(resolvedMode: ResolvedThemeMode, scale: ColorScale10): EChartsTheme {
+// 图表与页面共用主题色，随用户设置同步变化。
+export function buildEChartsTheme(
+  resolvedMode: ResolvedThemeMode,
+  scale: ColorScale10
+): EChartsTheme {
   const isDark = resolvedMode === "dark"
   const semantic = buildSemanticTokens(resolvedMode)
   const tooltipTokens = isDark ? DARK_TOOLTIP_TOKENS : LIGHT_TOOLTIP_TOKENS
@@ -93,10 +91,19 @@ interface AxisThemeOptions {
 
 function createAxisTheme(options: AxisThemeOptions): EChartsAxisTheme {
   return {
-    axisLine: { show: options.showAxisLine, lineStyle: { color: options.axisColor } },
-    axisTick: { show: options.showTick, lineStyle: { color: options.axisColor } },
+    axisLine: {
+      show: options.showAxisLine,
+      lineStyle: { color: options.axisColor }
+    },
+    axisTick: {
+      show: options.showTick,
+      lineStyle: { color: options.axisColor }
+    },
     axisLabel: { show: true, color: options.labelColor },
-    splitLine: { show: options.showSplitLine, lineStyle: { color: options.splitLineColor } },
+    splitLine: {
+      show: options.showSplitLine,
+      lineStyle: { color: options.splitLineColor }
+    },
     splitArea: { show: false }
   }
 }

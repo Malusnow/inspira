@@ -1,7 +1,6 @@
 node_modules
 openspec
-.agents/skills/.openspec-target
-.agents/skills/openspec-*/
+.agents/skills/
 
 .env
 .env.*

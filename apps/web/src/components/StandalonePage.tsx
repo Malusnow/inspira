@@ -8,10 +8,7 @@ export interface StandalonePageProps {
   children: ReactNode
 }
 
-/**
- * Shell shared by the pages that sit outside the content tabs (Settings,
- * Insights): a centered 980px column with a back link and a serif title.
- */
+// 设置、统计等独立页面共用的布局。
 export function StandalonePage({
   title,
   subtitle,

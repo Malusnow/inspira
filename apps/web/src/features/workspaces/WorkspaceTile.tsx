@@ -18,8 +18,7 @@ export function WorkspaceTile({
   onRequestDelete
 }: WorkspaceTileProps) {
   return (
-    // `hover:z-20` lets the fanned cards spill over neighbouring tiles without
-    // being painted underneath them.
+    // 悬停时提高层级，避免展开卡片被相邻工作区遮挡。
     <article className="group relative w-full min-w-0 text-ink-strong hover:z-20">
       <ContextMenu
         label="工作区操作"

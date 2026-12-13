@@ -1,19 +1,8 @@
 import { ConvexError, v } from "convex/values"
 
-import {
-  extractNoteMediaAssetIds,
-  MediaValidationError,
-  validateMediaUploadIntent,
-  type MediaAssetKind,
-  type MediaAssetUsage,
-  type RequestMediaUploadInput
-} from "../packages/contracts/src/index"
-import type { Id } from "./_generated/dataModel"
-import type { MutationCtx, QueryCtx } from "./_generated/server"
 import { mutation, query } from "./_generated/server"
 import { requireOwner } from "./lib/auth"
-
-const CLEANUP_DELAY_MS = 24 * 60 * 60 * 1000
+import { isAssetReferenced, validateMediaUploadIntent } from "./lib/media"
 
 const mediaIntentArgs = {
   usage: v.string(),
@@ -23,42 +12,11 @@ const mediaIntentArgs = {
   sourceUrl: v.optional(v.string())
 }
 
-function cleanMediaIntent(args: {
-  usage: string
-  kind: string
-  mimeType: string
-  byteSize: number
-  sourceUrl?: string
-}) {
-  const input = {
-    usage: args.usage as RequestMediaUploadInput["usage"],
-    kind: args.kind as RequestMediaUploadInput["kind"],
-    mimeType: args.mimeType,
-    byteSize: args.byteSize,
-    sourceUrl: args.sourceUrl
-  }
-
-  try {
-    validateMediaUploadIntent(input)
-  } catch (error) {
-    if (error instanceof MediaValidationError) {
-      throw new ConvexError({ code: error.code, message: error.message })
-    }
-
-    throw error
-  }
-
-  return input as RequestMediaUploadInput & {
-    usage: MediaAssetUsage
-    kind: MediaAssetKind
-  }
-}
-
 export const requestUpload = mutation({
   args: mediaIntentArgs,
   handler: async (ctx, args) => {
     await requireOwner(ctx)
-    cleanMediaIntent(args)
+    validateMediaUploadIntent(args)
 
     return {
       uploadUrl: await ctx.storage.generateUploadUrl()
@@ -73,7 +31,7 @@ export const finalizeUpload = mutation({
   },
   handler: async (ctx, args) => {
     const ownerId = await requireOwner(ctx)
-    const intent = cleanMediaIntent(args)
+    const intent = validateMediaUploadIntent(args)
     const stored = await ctx.db.system.get(args.storageId)
 
     if (!stored) {
@@ -213,114 +171,3 @@ export const cleanupPending = mutation({
     return { deleted }
   }
 })
-
-export async function createAvailableMediaAsset(
-  ctx: MutationCtx,
-  args: {
-    ownerId: string
-    storageId: Id<"_storage">
-    kind: MediaAssetKind
-    mimeType: string
-    byteSize: number
-    usage: MediaAssetUsage
-    sourceUrl?: string
-    now?: number
-  }
-) {
-  const now = args.now ?? Date.now()
-
-  return await ctx.db.insert("mediaAssets", {
-    ownerId: args.ownerId,
-    storageId: args.storageId,
-    kind: args.kind,
-    mimeType: args.mimeType,
-    byteSize: args.byteSize,
-    status: "available",
-    usage: args.usage,
-    sourceUrl: args.sourceUrl,
-    createdAt: now,
-    updatedAt: now
-  })
-}
-
-export async function markAssetsForCleanup(
-  ctx: MutationCtx,
-  ownerId: string,
-  assetIds: Array<Id<"mediaAssets"> | undefined>,
-  now = Date.now()
-) {
-  const uniqueIds = Array.from(
-    new Set(assetIds.filter((id): id is Id<"mediaAssets"> => Boolean(id)))
-  )
-
-  for (const assetId of uniqueIds) {
-    const asset = await ctx.db.get(assetId)
-
-    if (!asset || asset.ownerId !== ownerId || asset.status !== "available") {
-      continue
-    }
-
-    if (await isAssetReferenced(ctx, ownerId, assetId)) {
-      continue
-    }
-
-    await ctx.db.patch(assetId, {
-      status: "pendingCleanup",
-      cleanupAfter: now + CLEANUP_DELAY_MS,
-      updatedAt: now
-    })
-  }
-}
-
-export function mediaAssetIdsFromContent(
-  ctx: QueryCtx | MutationCtx,
-  content: string
-) {
-  return extractNoteMediaAssetIds(content)
-    .map((id) => ctx.db.normalizeId("mediaAssets", id))
-    .filter((id): id is Id<"mediaAssets"> => Boolean(id))
-}
-
-async function isAssetReferenced(
-  ctx: QueryCtx | MutationCtx,
-  ownerId: string,
-  assetId: Id<"mediaAssets">
-) {
-  const directReference = await ctx.db
-    .query("inspirations")
-    .withIndex("by_owner_createdAt", (q) => q.eq("ownerId", ownerId))
-    .filter((q) =>
-      q.or(
-        q.eq(q.field("primaryAssetId"), assetId),
-        q.eq(q.field("mediaStatus"), "available")
-      )
-    )
-    .first()
-
-  if (directReference?.primaryAssetId === assetId) {
-    return true
-  }
-
-  const snapshots = await ctx.db
-    .query("pageSnapshots")
-    .withIndex("by_owner_createdAt", (q) => q.eq("ownerId", ownerId))
-    .collect()
-
-  if (
-    snapshots.some(
-      (snapshot) =>
-        snapshot.htmlAssetId === assetId || snapshot.previewAssetId === assetId
-    )
-  ) {
-    return true
-  }
-
-  const rows = await ctx.db
-    .query("inspirations")
-    .withIndex("by_owner_createdAt", (q) => q.eq("ownerId", ownerId))
-    .collect()
-
-  return rows.some((row) =>
-    mediaAssetIdsFromContent(ctx, row.content).some((id) => id === assetId)
-  )
-}

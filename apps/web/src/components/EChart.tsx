@@ -1,13 +1,15 @@
 import type { EChartsOption } from "echarts"
-import { init, use as registerEChartsModules, type EChartsType } from "echarts/core"
+import {
+  init,
+  use as registerEChartsModules,
+  type EChartsType
+} from "echarts/core"
 import { CanvasRenderer } from "echarts/renderers"
 import { useEffect, useRef, useState } from "react"
 
 import type { EChartsTheme } from "../lib/theme/echartsTheme"
 
-// Only the renderer is registered globally. Each chart registers its own series
-// and components next to its option builder, so this wrapper stays chart-agnostic.
-// Aliased import: eslint-plugin-react-hooks would otherwise read `use` as a hook.
+// 此处只注册渲染器；具体图表就近注册模块，use 别名避免 lint 误判。
 registerEChartsModules([CanvasRenderer])
 
 export interface EChartProps {
@@ -15,10 +17,7 @@ export interface EChartProps {
   option: EChartsOption
   /** Theme from buildEChartsTheme. Read through a ref, so it need not be memoized. */
   theme: EChartsTheme
-  /**
-   * Identity of the theme. ECharts themes are init-only, so changing this
-   * recreates the instance. Must change whenever `theme` changes.
-   */
+  // ECharts 主题只能在初始化时应用；主题变化需重建实例。
   themeKey: string
   height?: number | string
   className?: string

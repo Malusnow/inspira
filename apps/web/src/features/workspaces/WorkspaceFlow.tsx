@@ -1,10 +1,7 @@
 import type { InspirationItem } from "@inspira/contracts"
 import { ArrowLeftIcon, DeleteIcon, RollbackIcon } from "tdesign-icons-react"
 
-import { ContextMenu } from "../../components/ContextMenu"
-import { useResponsiveColumnCount } from "../../hooks/useResponsiveColumnCount"
-import { NoteCard } from "../all/NoteCard"
-import { NoteMasonrySection } from "../all/NoteMasonrySection"
+import { InspirationList } from "../inspirations/card/InspirationList"
 
 /** Workspace detail keeps a single four-column layout (no view switching). */
 const WORKSPACE_COLUMN_COUNT = 4 as const
@@ -40,11 +37,8 @@ export function WorkspaceFlow({
   isLoadingMore,
   onLoadMore
 }: WorkspaceFlowProps) {
-  const columnCount = useResponsiveColumnCount(WORKSPACE_COLUMN_COUNT)
-
   return (
-    // No extra top padding here: the header starts exactly where the overview
-    // title does, so entering a workspace reads as the same page continuing.
+    // 与总览标题对齐，切换时保持页面位置。
     <div className="min-h-[calc(100svh-8rem)]">
       <div className="flex items-center gap-4">
         <button
@@ -60,39 +54,31 @@ export function WorkspaceFlow({
       </div>
       <div className="mt-5 h-px w-full bg-line" />
 
-      <NoteMasonrySection
+      <InspirationList
         notes={workspace?.items}
-        columnCount={columnCount}
+        columnCount={WORKSPACE_COLUMN_COUNT}
         canLoadMore={canLoadMore}
         isLoadingMore={isLoadingMore}
         onLoadMore={onLoadMore}
         className="mt-8 pb-[60px]"
-        emptyState={
-          <p className="mt-16 select-none text-center text-sm text-ink-muted/60">
-            这个工作区还没有灵感，去 All 里把灵感放进来吧
-          </p>
-        }
-        renderCard={(note) => (
-          <ContextMenu
-            label="卡片操作"
-            items={[
-              {
-                id: "remove",
-                label: "从工作区移除",
-                icon: <RollbackIcon className="size-4" />,
-                onSelect: () => onRequestRemoveItem(note)
-              },
-              {
-                id: "delete",
-                label: "删除卡片",
-                intent: "danger",
-                icon: <DeleteIcon className="size-4" />,
-                onSelect: () => onRequestDeleteItem(note)
-              }
-            ]}>
-            <NoteCard note={note} onOpen={onOpenNote} onEdit={onEditNote} />
-          </ContextMenu>
-        )}
+        emptyMessage="这个工作区还没有灵感，去 All 里把灵感放进来吧"
+        onOpenNote={onOpenNote}
+        onEditNote={onEditNote}
+        actions={[
+          {
+            id: "remove",
+            label: "从工作区移除",
+            icon: <RollbackIcon className="size-4" />,
+            onSelect: ({ inspiration }) => onRequestRemoveItem(inspiration)
+          },
+          {
+            id: "delete",
+            label: "删除卡片",
+            intent: "danger",
+            icon: <DeleteIcon className="size-4" />,
+            onSelect: ({ inspiration }) => onRequestDeleteItem(inspiration)
+          }
+        ]}
       />
     </div>
   )
