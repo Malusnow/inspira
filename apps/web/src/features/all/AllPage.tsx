@@ -1,4 +1,3 @@
-import { useConvexAuth } from "convex/react"
 import { useState } from "react"
 import { useOutletContext } from "react-router-dom"
 
@@ -13,15 +12,8 @@ import {
   WorkspaceAssignmentPopover
 } from "../workspaces/WorkspaceAssignment"
 import { AllFeed } from "./feed/AllFeed"
-import { useStarterNotesInitialization } from "./useStarterNotesInitialization"
 
 export function AllPage() {
-  const { isAuthenticated } = useConvexAuth()
-  const {
-    isInitializing,
-    error: initializationError,
-    retry: retryInitialization
-  } = useStarterNotesInitialization(isAuthenticated)
   const { openNoteOverlay, query, setQuery } =
     useOutletContext<AppShellOutletContext>()
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null)
@@ -37,23 +29,6 @@ export function AllPage() {
   return (
     <>
       <section className="mx-auto w-full max-w-[1800px]">
-        {isInitializing ? (
-          <p role="status" className="px-5 pt-4 text-sm text-ink-muted">
-            正在准备示例内容…
-          </p>
-        ) : initializationError ? (
-          <div
-            role="alert"
-            className="flex items-center gap-3 px-5 pt-4 text-sm">
-            <p className="text-danger">{initializationError}</p>
-            <button
-              type="button"
-              onClick={retryInitialization}
-              className="rounded-md border border-line bg-surface px-3 py-1 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand">
-              重试
-            </button>
-          </div>
-        ) : null}
         <ErrorBoundary title="无法加载灵感列表">
           <AllFeed
             query={query}
